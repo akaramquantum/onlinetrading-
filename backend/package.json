@@ -53,6 +53,6 @@
     "@types/uuid": "^10.0.0",
     "prisma": "^6.2.1",
     "ts-jest": "^29.2.5",
-    "typescript": "^5.7.2"
+    "typescript": "^6.0.3"
   }
 }
