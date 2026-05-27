@@ -1,0 +1,48 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+.next/
+dist/
+build/
+*.tsbuildinfo
+
+# Environment — per user request all .env files committed (contain real
+# secrets for local dev: OpenAI/DeepSeek/Gemini keys, JWT, SMTP).
+# Rotate these keys after publishing the repo!
+# .env
+# .env.local
+# .env.*.local
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Docker volumes
+data/
+
+# Logs
+*.log
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+
+# Evidence (keep structure, not artifacts)
+evidence/**/*.json
+evidence/**/*.log
+!evidence/.gitkeep

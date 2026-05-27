@@ -1,0 +1,1021 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── Tenants ──────────────────────────────────────────────────────────────────
+
+model Tenant {
+  id            String   @id @default(uuid())
+  name          String
+  slug          String   @unique
+  primaryDomain String?  @map("primary_domain")
+  status        String   @default("trial")
+  planId        String   @default("free") @map("plan_id")
+  billingStatus String   @default("active") @map("billing_status")
+  settings      Json?
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  organizations      Organization[]
+  users              User[]
+  roles              Role[]
+  watchlists         Watchlist[]
+  alertRules         AlertRule[]
+  alertDeliveryLogs  AlertDeliveryLog[]
+  backgroundJobs     BackgroundJob[]
+  auditLogs          AuditLog[]
+  usageEvents        UsageEvent[]
+
+  @@map("tenants")
+}
+
+model Organization {
+  id              String   @id @default(uuid())
+  tenantId        String   @map("tenant_id")
+  name            String
+  legalName       String?  @map("legal_name")
+  country         String?
+  timezone        String   @default("Africa/Cairo")
+  defaultLanguage String   @default("en") @map("default_language")
+  status          String   @default("active")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  users  User[]
+
+  @@map("organizations")
+}
+
+// ── Users & RBAC ─────────────────────────────────────────────────────────────
+
+model User {
+  id               String    @id @default(uuid())
+  tenantId         String    @map("tenant_id")
+  orgId            String?   @map("org_id")
+  fullName         String    @map("full_name")
+  email            String
+  passwordHash     String    @map("password_hash")
+  status           String    @default("active")
+  lastLoginAt      DateTime? @map("last_login_at")
+  twoFactorEnabled Boolean   @default(false) @map("two_factor_enabled")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  tenant             Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  organization       Organization?      @relation(fields: [orgId], references: [id])
+  userRoles          UserRole[]
+  refreshTokens      RefreshToken[]
+  auditLogs          AuditLog[]
+  watchlists         Watchlist[]
+  alertRules         AlertRule[]
+  alertDeliveryLogs  AlertDeliveryLog[]
+  savedReports       SavedReport[]
+
+  @@unique([tenantId, email])
+  @@map("users")
+}
+
+model Role {
+  id           String   @id @default(uuid())
+  tenantId     String   @map("tenant_id")
+  name         String
+  description  String?
+  isSystemRole Boolean  @default(false) @map("is_system_role")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+
+  @@unique([tenantId, name])
+  @@map("roles")
+}
+
+model Permission {
+  id          String @id @default(uuid())
+  key         String @unique
+  name        String
+  description String?
+  category    String
+
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String @map("role_id")
+  permissionId String @map("permission_id")
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  userId String @map("user_id")
+  roleId String @map("role_id")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+// ── Background Jobs ──────────────────────────────────────────────────────────
+
+model BackgroundJob {
+  id                        String    @id @default(uuid())
+  jobType                   String    @map("job_type")
+  sourceId                  String?   @map("source_id")
+  tenantId                  String?   @map("tenant_id")
+  status                    String    @default("scheduled")
+  startedAt                 DateTime? @map("started_at")
+  completedAt               DateTime? @map("completed_at")
+  durationMs                Int?      @map("duration_ms")
+  rowsIn                    Int?      @map("rows_in")
+  rowsOut                   Int?      @map("rows_out")
+  errors                    String?   @db.Text
+  retryCount                Int       @default(0) @map("retry_count")
+  workerName                String?   @map("worker_name")
+  traceId                   String?   @map("trace_id")
+  createdTimelineEventsCount Int?     @default(0) @map("created_timeline_events_count")
+  createdAt                 DateTime  @default(now()) @map("created_at")
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id])
+
+  @@index([status])
+  @@index([jobType])
+  @@index([createdAt])
+  @@map("background_jobs")
+}
+
+// ── Source Health ─────────────────────────────────────────────────────────────
+
+model SourceHealth {
+  id                  String    @id @default(uuid())
+  sourceName          String    @unique @map("source_name")
+  sourceType          String    @map("source_type")
+  status              String    @default("unknown")
+  httpStatus          Int?      @map("http_status")
+  lastResponseTimeMs  Int?      @map("last_response_time_ms")
+  lastSuccess         DateTime? @map("last_success")
+  lastFailure         DateTime? @map("last_failure")
+  lastError           String?   @map("last_error")
+  consecutiveFailures Int       @default(0) @map("consecutive_failures")
+  rateLimitStatus     String?   @map("rate_limit_status")
+  termsNote           String?   @map("terms_note")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  @@map("source_health")
+}
+
+// ── Audit ────────────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  tenantId   String   @map("tenant_id")
+  userId     String?  @map("user_id")
+  action     String
+  targetType String?  @map("target_type")
+  targetId   String?  @map("target_id")
+  reason     String?
+  beforeJson Json?    @map("before_json")
+  afterJson  Json?    @map("after_json")
+  ipAddress  String?  @map("ip_address")
+  userAgent  String?  @map("user_agent")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User?  @relation(fields: [userId], references: [id])
+
+  @@index([tenantId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ── Watchlists & Alerts (tenant-isolated) ────────────────────────────────────
+
+model Watchlist {
+  id        String   @id @default(uuid())
+  tenantId  String   @map("tenant_id")
+  userId    String   @map("user_id")
+  name      String
+  symbols   String[]
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@map("watchlists")
+}
+
+model AlertRule {
+  id          String   @id @default(uuid())
+  tenantId    String   @map("tenant_id")
+  userId      String   @map("user_id")
+  name        String
+  symbol      String?
+  ruleType    String   @map("rule_type")
+  conditions  Json
+  isActive    Boolean  @default(true) @map("is_active")
+  lastTriggeredAt DateTime? @map("last_triggered_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  tenant      Tenant             @relation(fields: [tenantId], references: [id])
+  user        User               @relation(fields: [userId], references: [id])
+  deliveryLogs AlertDeliveryLog[]
+
+  @@map("alert_rules")
+}
+
+model AlertDeliveryLog {
+  id            String    @id @default(uuid())
+  ruleId        String    @map("rule_id")
+  tenantId      String    @map("tenant_id")
+  userId        String    @map("user_id")
+  symbol        String
+  ruleType      String    @map("rule_type")
+  triggerValue  Float?    @map("trigger_value")
+  triggerDetail String?   @db.Text @map("trigger_detail")
+  channel       String    @default("in_app") // in_app | email | sms
+  status        String    @default("pending") // pending | sent | failed
+  sentAt        DateTime? @map("sent_at")
+  readAt        DateTime? @map("read_at")
+  errorMessage  String?   @map("error_message")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  rule   AlertRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  tenant Tenant    @relation(fields: [tenantId], references: [id])
+  user   User      @relation(fields: [userId], references: [id])
+
+  @@index([tenantId])
+  @@index([userId])
+  @@index([ruleId])
+  @@index([createdAt])
+  @@map("alert_delivery_logs")
+}
+
+// ── Usage & Billing Events ────────────────────────────────────────────────────
+
+model UsageEvent {
+  id        String   @id @default(uuid())
+  tenantId  String   @map("tenant_id")
+  eventType String   @map("event_type")
+  quantity  Int      @default(1)
+  metadata  Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId])
+  @@index([eventType])
+  @@map("usage_events")
+}
+
+// ── Saved Reports ─────────────────────────────────────────────────────────────
+
+model SavedReport {
+  id        String   @id @default(uuid())
+  tenantId  String   @map("tenant_id")
+  userId    String   @map("user_id")
+  symbol    String
+  title     String
+  reportJson Json    @map("report_json")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([tenantId])
+  @@map("saved_reports")
+}
+
+// ── Market Data ──────────────────────────────────────────────────────────────
+
+model DataSource {
+  id                     String    @id @default(uuid())
+  name                   String    @unique
+  sourceType             String    @map("source_type")
+  accessMethod           String    @default("api") @map("access_method")
+  baseUrl                String?   @map("base_url")
+  apiBaseUrl             String?   @map("api_base_url")
+  authType               String?   @default("none") @map("auth_type")
+  enabled                Boolean   @default(true)
+  priority               Int       @default(1)
+  trustScore             Float     @default(0.8) @map("trust_score")
+  refreshIntervalSeconds Int       @default(900) @map("refresh_interval_seconds")
+  rateLimitPerMinute     Int?      @map("rate_limit_per_minute")
+  lastSuccessAt          DateTime? @map("last_success_at")
+  lastFailureAt          DateTime? @map("last_failure_at")
+  failureCount           Int       @default(0) @map("failure_count")
+  termsNote              String?   @map("terms_note")
+  createdAt              DateTime  @default(now()) @map("created_at")
+  updatedAt              DateTime  @updatedAt @map("updated_at")
+
+  securities    Security[]
+  pricesDaily   PriceDaily[]
+  indexPrices   IndexPrice[]
+  sourceHealths SourceHealthCheck[]
+
+  @@map("data_sources")
+}
+
+model Sector {
+  id       String @id @default(uuid())
+  code     String @unique
+  nameEn   String @map("name_en")
+  nameAr   String @map("name_ar")
+  marketId String @map("market_id")
+
+  securities Security[]
+
+  @@map("sectors")
+}
+
+model Security {
+  id            String    @id @default(uuid())
+  symbol        String    @unique
+  isin          String?   @unique
+  companyNameEn String    @map("company_name_en")
+  companyNameAr String    @map("company_name_ar")
+  sectorId      String?   @map("sector_id")
+  market        String    @default("EGX")
+  board         String?
+  currency      String    @default("EGP")
+  status        String    @default("active")
+  listingDate   DateTime? @map("listing_date")
+  sourceId      String?   @map("source_id")
+  lastPriceEgp  Float?    @map("last_price_egp")
+  lastChangePct Float?    @map("last_change_pct")
+  lastVolume    BigInt?   @map("last_volume")
+  lastUpdatedAt DateTime? @map("last_updated_at")
+  // Index memberships — used by dashboard filters (EGX30 / EGX70 / EGX100 / All).
+  isEgx30       Boolean   @default(false) @map("is_egx30")
+  isEgx70       Boolean   @default(false) @map("is_egx70")
+  isEgx100      Boolean   @default(false) @map("is_egx100")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  sector    Sector?    @relation(fields: [sectorId], references: [id])
+  source    DataSource? @relation(fields: [sourceId], references: [id])
+  pricesDaily PriceDaily[]
+
+  @@index([isEgx30])
+  @@index([status])
+  @@map("securities")
+}
+
+model MarketSession {
+  id              String   @id @default(uuid())
+  sessionDate     DateTime @map("session_date") @db.Date
+  openTime        String   @map("open_time")
+  closeTime       String   @map("close_time")
+  status          String   @default("scheduled")
+  isHoliday       Boolean  @default(false) @map("is_holiday")
+  holidayName     String?  @map("holiday_name")
+  totalVolume     BigInt?  @map("total_volume")
+  totalTurnover   Float?   @map("total_turnover")
+  advancingCount  Int?     @map("advancing_count")
+  decliningCount  Int?     @map("declining_count")
+  unchangedCount  Int?     @map("unchanged_count")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([sessionDate])
+  @@map("market_sessions")
+}
+
+model PriceDaily {
+  id            String   @id @default(uuid())
+  symbol        String
+  sessionDate   DateTime @map("session_date") @db.Date
+  open          Float?
+  high          Float?
+  low           Float?
+  close         Float?
+  last          Float?
+  change        Float?
+  changePct     Float?   @map("change_pct")
+  volume        BigInt?
+  turnover      Float?
+  tradesCount   Int?     @map("trades_count")
+  sourceId      String?  @map("source_id")
+  qualityScore  Float?   @default(1.0) @map("quality_score")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  security Security   @relation(fields: [symbol], references: [symbol])
+  source   DataSource? @relation(fields: [sourceId], references: [id])
+
+  @@unique([symbol, sessionDate])
+  @@index([symbol])
+  @@index([sessionDate])
+  @@map("price_daily")
+}
+
+// Intraday price snapshots — populated every 5 min during EGX session by the
+// `collect_realtime_prices` Celery task. Used to render the "Today" line
+// chart on the stock detail page.
+model PriceIntraday {
+  id            String   @id @default(uuid())
+  symbol        String
+  capturedAt    DateTime @map("captured_at")
+  lastPrice     Float    @map("last_price")
+  change        Float?   @map("change")
+  changePct     Float?   @map("change_pct")
+  volume        BigInt?
+  sourceName    String   @default("mubasher") @map("source_name")
+  isDelayed     Boolean  @default(true) @map("is_delayed")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([symbol, capturedAt])
+  @@index([capturedAt])
+  @@map("price_intraday")
+}
+
+model IndexPrice {
+  id          String   @id @default(uuid())
+  indexCode   String   @map("index_code")
+  indexName   String   @map("index_name")
+  lastValue   Float    @map("last_value")
+  change      Float?
+  changePct   Float?   @map("change_pct")
+  sessionDate DateTime @map("session_date") @db.Date
+  timestamp   DateTime
+  sourceId    String?  @map("source_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  source DataSource? @relation(fields: [sourceId], references: [id])
+
+  @@unique([indexCode, sessionDate])
+  @@index([indexCode])
+  @@map("index_prices")
+}
+
+model SourceHealthCheck {
+  id                  String   @id @default(uuid())
+  sourceId            String   @map("source_id")
+  status              String
+  checkedAt           DateTime @default(now()) @map("checked_at")
+  latencyMs           Int?     @map("latency_ms")
+  httpStatus          Int?     @map("http_status")
+  lastSuccessAt       DateTime? @map("last_success_at")
+  lastFailureAt       DateTime? @map("last_failure_at")
+  consecutiveFailures Int      @default(0) @map("consecutive_failures")
+  message             String?
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  source DataSource @relation(fields: [sourceId], references: [id])
+
+  @@index([sourceId])
+  @@index([checkedAt])
+  @@map("source_health_checks")
+}
+
+model DataFreshness {
+  id             String   @id @default(uuid())
+  category       String   @unique
+  status         String   @default("unknown")
+  lastUpdatedAt  DateTime? @map("last_updated_at")
+  staleSinceMs   Int?     @map("stale_since_ms")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("data_freshness")
+}
+
+// ── Technical Indicators (Milestone 4) ──────────────────────────────────────
+
+model TechnicalIndicator {
+  id              String   @id @default(uuid())
+  symbol          String
+  sessionDate     DateTime @map("session_date") @db.Date
+  calculatedAt    DateTime @default(now()) @map("calculated_at")
+
+  // Moving Averages
+  ma20            Float?   @map("ma20")
+  ma50            Float?   @map("ma50")
+  ma200           Float?   @map("ma200")
+  ema12           Float?   @map("ema12")
+  ema26           Float?   @map("ema26")
+
+  // RSI
+  rsi14           Float?   @map("rsi14")
+
+  // MACD
+  macdLine        Float?   @map("macd_line")
+  macdSignal      Float?   @map("macd_signal")
+  macdHistogram   Float?   @map("macd_histogram")
+
+  // Bollinger Bands
+  bbUpper         Float?   @map("bb_upper")
+  bbMiddle        Float?   @map("bb_middle")
+  bbLower         Float?   @map("bb_lower")
+  bbWidth         Float?   @map("bb_width")
+
+  // ATR
+  atr14           Float?   @map("atr14")
+
+  // Volume
+  volSpike        Boolean  @default(false) @map("vol_spike")
+  volSpikeRatio   Float?   @map("vol_spike_ratio")
+  avgVol20        BigInt?  @map("avg_vol20")
+
+  // Support / Resistance
+  support1        Float?   @map("support1")
+  resistance1     Float?   @map("resistance1")
+
+  // Trend
+  trendShort      String?  @map("trend_short")   // bullish | bearish | sideways
+  trendMedium     String?  @map("trend_medium")
+  trendLong       String?  @map("trend_long")
+
+  // Composite signal
+  technicalScore  Float?   @map("technical_score")  // 0–100
+  signalLabel     String?  @map("signal_label")      // Strong Buy Signal, Buy Signal, Neutral, Sell Signal, Strong Sell Signal
+
+  // Meta
+  dataPointsUsed  Int?     @map("data_points_used")
+  warnings        String[] @default([])
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@unique([symbol, sessionDate])
+  @@index([symbol])
+  @@index([sessionDate])
+  @@map("technical_indicators")
+}
+
+// ── News & Disclosures (Milestone 3) ─────────────────────────────────────────
+
+model NewsSource {
+  id                       String    @id @default(uuid())
+  name                     String    @unique
+  tenantScope              String    @default("global") @map("tenant_scope")
+  sourceType               String    @map("source_type")
+  url                      String
+  feedUrl                  String?   @map("feed_url")
+  accessMethod             String    @default("rss") @map("access_method")
+  language                 String    @default("ar")
+  country                  String    @default("EG")
+  enabled                  Boolean   @default(true)
+  trustScore               Float     @default(0.7) @map("trust_score")
+  refreshIntervalMinutes   Int       @default(15) @map("refresh_interval_minutes")
+  requiresJavascript       Boolean   @default(false) @map("requires_javascript")
+  termsNote                String?   @map("terms_note")
+  lastSuccessAt            DateTime? @map("last_success_at")
+  lastFailureAt            DateTime? @map("last_failure_at")
+  consecutiveFailures      Int       @default(0) @map("consecutive_failures")
+  createdAt                DateTime  @default(now()) @map("created_at")
+  updatedAt                DateTime  @updatedAt @map("updated_at")
+
+  articlesRaw NewsArticleRaw[]
+  articles    NewsArticle[]
+
+  @@map("news_sources")
+}
+
+model NewsArticleRaw {
+  id           String   @id @default(uuid())
+  sourceId     String   @map("source_id")
+  rawContent   String   @db.Text @map("raw_content")
+  rawUrl       String?  @map("raw_url")
+  contentHash  String   @map("content_hash")
+  fetchedAt    DateTime @default(now()) @map("fetched_at")
+  parsed       Boolean  @default(false)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  source      NewsSource   @relation(fields: [sourceId], references: [id])
+  article     NewsArticle?
+
+  @@unique([contentHash])
+  @@index([sourceId])
+  @@map("news_articles_raw")
+}
+
+model NewsArticle {
+  id              String    @id @default(uuid())
+  sourceId        String    @map("source_id")
+  rawId           String?   @unique @map("raw_id")
+  title           String
+  titleAr         String?   @map("title_ar")
+  body            String?   @db.Text
+  summary         String?   @db.Text
+  summaryAr       String?   @db.Text @map("summary_ar")
+  author          String?
+  sourceUrl       String    @map("source_url")
+  publishedAt     DateTime  @map("published_at")
+  language        String    @default("ar")
+  contentHash     String    @unique @map("content_hash")
+  sentiment       String?
+  impactScore     Float?    @map("impact_score")
+  urgencyScore    Float?    @map("urgency_score")
+  confidenceScore Float?    @map("confidence_score")
+  eventType       String?   @map("event_type")
+  isOfficial      Boolean   @default(false) @map("is_official")
+  clusterId       String?   @map("cluster_id")
+  processedAt     DateTime? @map("processed_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  source         NewsSource          @relation(fields: [sourceId], references: [id])
+  raw            NewsArticleRaw?     @relation(fields: [rawId], references: [id])
+  cluster        NewsCluster?        @relation(fields: [clusterId], references: [id])
+  symbolLinks    NewsArticleSymbol[]
+
+  @@index([publishedAt])
+  @@index([sourceId])
+  @@index([sentiment])
+  @@map("news_articles")
+}
+
+model NewsArticleSymbol {
+  articleId      String @map("article_id")
+  symbol         String
+  matchMethod    String @default("text") @map("match_method")
+  confidenceScore Float @default(1.0) @map("confidence_score")
+
+  article NewsArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, symbol])
+  @@index([symbol])
+  @@map("news_article_symbols")
+}
+
+model NewsCluster {
+  id              String   @id @default(uuid())
+  clusterTitle    String   @map("cluster_title")
+  primaryArticleId String? @map("primary_article_id")
+  symbols         String[]
+  firstSeenAt     DateTime @map("first_seen_at")
+  lastSeenAt      DateTime @map("last_seen_at")
+  articleCount    Int      @default(1) @map("article_count")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  articles NewsArticle[]
+
+  @@map("news_clusters")
+}
+
+model Disclosure {
+  id              String    @id @default(uuid())
+  symbol          String
+  title           String
+  titleAr         String?   @map("title_ar")
+  publishedAt     DateTime  @map("published_at")
+  documentUrl     String?   @map("document_url")
+  documentType    String    @default("general") @map("document_type")
+  rawText         String?   @db.Text @map("raw_text")
+  normalizedText  String?   @db.Text @map("normalized_text")
+  pdfObjectPath   String?   @map("pdf_object_path")
+  contentHash     String    @unique @map("content_hash")
+  eventType       String?   @map("event_type")
+  isOfficial      Boolean   @default(true) @map("is_official")
+  impactScore     Float?    @map("impact_score")
+  summaryAr       String?   @db.Text @map("summary_ar")
+  summaryEn       String?   @db.Text @map("summary_en")
+  processedAt     DateTime? @map("processed_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  symbolLinks DisclosureSymbolLink[]
+
+  @@index([symbol])
+  @@index([publishedAt])
+  @@map("disclosures")
+}
+
+model DisclosureSymbolLink {
+  disclosureId String @map("disclosure_id")
+  symbol       String
+
+  disclosure Disclosure @relation(fields: [disclosureId], references: [id], onDelete: Cascade)
+
+  @@id([disclosureId, symbol])
+  @@index([symbol])
+  @@map("disclosure_symbol_links")
+}
+
+model StockTimelineEvent {
+  id              String   @id @default(uuid())
+  tenantId        String?  @map("tenant_id")
+  symbol          String
+  eventType       String   @map("event_type")
+  eventTime       DateTime @map("event_time")
+  title           String
+  description     String?  @db.Text
+  sourceType      String   @map("source_type")
+  sourceId        String?  @map("source_id")
+  analysisRunId   String?  @map("analysis_run_id")
+  confidenceScore Float?   @map("confidence_score")
+  riskScore       Float?   @map("risk_score")
+  payloadJson     Json?    @map("payload_json")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@index([symbol])
+  @@index([eventTime])
+  @@index([eventType])
+  @@map("stock_timeline_events")
+}
+
+// ── AI Analysis (Milestone 5) ─────────────────────────────────────────────────
+
+model AiAnalysisRun {
+  id              String   @id @default(uuid())
+  symbol          String
+  triggeredBy     String   @default("scheduled") @map("triggered_by") // scheduled | manual | alert
+  triggeredByUserId String? @map("triggered_by_user_id")
+  tenantId        String?  @map("tenant_id")
+
+  status          String   @default("pending")  // pending | running | completed | failed | partial
+  startedAt       DateTime? @map("started_at")
+  completedAt     DateTime? @map("completed_at")
+  durationMs      Int?     @map("duration_ms")
+
+  // Final aggregated decision
+  finalLabel      String?  @map("final_label")
+  finalScore      Float?   @map("final_score")
+  confidenceScore Float?   @map("confidence_score")
+  riskScore       Float?   @map("risk_score")
+  summaryEn       String?  @db.Text @map("summary_en")
+  summaryAr       String?  @db.Text @map("summary_ar")
+  reasons         String[] @default([])
+  warnings        String[] @default([])
+  monitorConditions String[] @default([]) @map("monitor_conditions")
+  disclaimer      String   @default("This is decision-support analysis only, not financial advice. All investments involve risk.")
+
+  // Snapshot IDs of source data used
+  priceSnapshotDate DateTime? @map("price_snapshot_date") @db.Date
+  newsArticleIds    String[] @default([]) @map("news_article_ids")
+  disclosureIds     String[] @default([]) @map("disclosure_ids")
+  indicatorDate     DateTime? @map("indicator_date") @db.Date
+
+  agentsRun       Int      @default(0) @map("agents_run")
+  agentsFailed    Int      @default(0) @map("agents_failed")
+  totalCostUsd    Float?   @map("total_cost_usd")
+  errors          String?  @db.Text
+
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  agentOutputs    AgentOutput[]
+
+  @@index([symbol])
+  @@index([createdAt])
+  @@index([status])
+  @@map("ai_analysis_runs")
+}
+
+model AgentOutput {
+  id              String   @id @default(uuid())
+  runId           String   @map("run_id")
+  symbol          String
+  agentName       String   @map("agent_name")
+
+  status          String   @default("pending")  // pending | running | completed | failed | skipped
+  startedAt       DateTime? @map("started_at")
+  completedAt     DateTime? @map("completed_at")
+  durationMs      Int?     @map("duration_ms")
+
+  // Output
+  signalLabel     String?  @map("signal_label")
+  confidenceScore Float?   @map("confidence_score")
+  riskScore       Float?   @map("risk_score")
+  outputJson      Json?    @map("output_json")
+  reasoningText   String?  @db.Text @map("reasoning_text")
+
+  // Provenance
+  modelName       String?  @map("model_name")
+  modelVersion    String?  @map("model_version")
+  promptVersion   String?  @map("prompt_version")
+  promptTokens    Int?     @map("prompt_tokens")
+  completionTokens Int?    @map("completion_tokens")
+  costUsd         Float?   @map("cost_usd")
+
+  errors          String?  @db.Text
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  run AiAnalysisRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId])
+  @@index([symbol])
+  @@index([agentName])
+  @@map("agent_outputs")
+}
+
+// ── Social Intelligence (Milestone 7) ────────────────────────────────────────
+
+model SocialSource {
+  id                     String    @id @default(uuid())
+  name                   String    @unique
+  sourceType             String    @map("source_type")  // rss | public_page | forum
+  url                    String
+  feedUrl                String?   @map("feed_url")
+  language               String    @default("ar")       // ar | en | both
+  country                String    @default("EG")
+  enabled                Boolean   @default(true)
+  trustScore             Float     @default(0.4) @map("trust_score")
+  refreshIntervalMinutes Int       @default(30) @map("refresh_interval_minutes")
+  termsNote              String?   @map("terms_note")
+  lastSuccessAt          DateTime? @map("last_success_at")
+  lastFailureAt          DateTime? @map("last_failure_at")
+  consecutiveFailures    Int       @default(0) @map("consecutive_failures")
+  createdAt              DateTime  @default(now()) @map("created_at")
+  updatedAt              DateTime  @updatedAt @map("updated_at")
+
+  posts SocialPost[]
+
+  @@map("social_sources")
+}
+
+model SocialPost {
+  id              String   @id @default(uuid())
+  sourceId        String   @map("source_id")
+  externalId      String?  @map("external_id")   // unique ID from source if available
+  contentHash     String   @unique @map("content_hash")
+  rawText         String   @db.Text @map("raw_text")
+  language        String   @default("ar")
+  authorHandle    String?  @map("author_handle")
+  postUrl         String?  @map("post_url")
+  publishedAt     DateTime @map("published_at")
+
+  // NLP results
+  sentiment       String?              // positive | negative | neutral
+  sentimentScore  Float?   @map("sentiment_score")   // -1.0 to 1.0
+  isSpam          Boolean  @default(false) @map("is_spam")
+  isBot           Boolean  @default(false) @map("is_bot")
+  engagementScore Float?   @map("engagement_score")  // likes/shares proxy
+
+  // Symbol linking
+  symbols         String[] @default([])
+
+  processedAt     DateTime? @map("processed_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  source SocialSource @relation(fields: [sourceId], references: [id])
+
+  @@index([sourceId])
+  @@index([publishedAt])
+  @@index([sentiment])
+  @@map("social_posts")
+}
+
+model SocialHypeScore {
+  id              String   @id @default(uuid())
+  symbol          String
+  scoreDate       DateTime @map("score_date") @db.Date
+  calculatedAt    DateTime @default(now()) @map("calculated_at")
+
+  // Hype metrics
+  postCount       Int      @default(0) @map("post_count")
+  positiveCount   Int      @default(0) @map("positive_count")
+  negativeCount   Int      @default(0) @map("negative_count")
+  neutralCount    Int      @default(0) @map("neutral_count")
+  spamCount       Int      @default(0) @map("spam_count")
+  avgSentiment    Float?   @map("avg_sentiment")
+  hypeScore       Float?   @map("hype_score")          // 0–100 composite hype index
+  volumeSpike     Boolean  @default(false) @map("volume_spike")
+  volumeSpikeRatio Float?  @map("volume_spike_ratio")
+
+  // Rumor risk
+  rumorRisk       Boolean  @default(false) @map("rumor_risk")
+  rumorRiskScore  Float?   @map("rumor_risk_score")  // 0–100
+  rumorRiskReason String?  @db.Text @map("rumor_risk_reason")
+
+  // Signal
+  signalLabel     String?  @map("signal_label")  // Rumor Risk | Hype Detected | Needs Official Confirmation | Normal
+  confidenceScore Float?   @map("confidence_score")
+
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@unique([symbol, scoreDate])
+  @@index([symbol])
+  @@index([scoreDate])
+  @@map("social_hype_scores")
+}
+
+// ── Admin Action Audit (Milestone 8) ─────────────────────────────────────────
+
+model AdminActionAudit {
+  id          String   @id @default(uuid())
+  tenantId    String?  @map("tenant_id")
+  userId      String?  @map("user_id")
+  action      String                              // e.g. retry_job, force_sync, disable_source
+  targetType  String?  @map("target_type")       // job | source | agent | rule
+  targetId    String?  @map("target_id")
+  reason      String?  @db.Text
+  resultJson  Json?    @map("result_json")
+  ipAddress   String?  @map("ip_address")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([tenantId])
+  @@index([createdAt])
+  @@map("admin_action_audits")
+}
+
+// ── Backtesting (Milestone 9) ─────────────────────────────────────────────────
+
+model BacktestRun {
+  id            String    @id @default(uuid())
+  tenantId      String?   @map("tenant_id")
+  userId        String?   @map("user_id")
+  symbol        String
+  strategy      String                            // ma_crossover | rsi_threshold | vol_disclosure
+  strategyParams Json     @map("strategy_params") // e.g. {fast:20, slow:50} or {rsi_buy:30, rsi_sell:70}
+  dateFrom      DateTime  @map("date_from") @db.Date
+  dateTo        DateTime  @map("date_to") @db.Date
+  status        String    @default("pending")     // pending | running | completed | failed
+  startedAt     DateTime? @map("started_at")
+  completedAt   DateTime? @map("completed_at")
+  durationMs    Int?      @map("duration_ms")
+  barsUsed      Int?      @map("bars_used")
+  errors        String?   @db.Text
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  result  BacktestResult?
+  signals BacktestSignal[]
+
+  @@index([symbol])
+  @@index([tenantId])
+  @@index([createdAt])
+  @@map("backtest_runs")
+}
+
+model BacktestResult {
+  id              String   @id @default(uuid())
+  runId           String   @unique @map("run_id")
+  symbol          String
+  strategy        String
+
+  // Trade statistics
+  totalTrades     Int      @default(0) @map("total_trades")
+  winningTrades   Int      @default(0) @map("winning_trades")
+  losingTrades    Int      @default(0) @map("losing_trades")
+  winRate         Float?   @map("win_rate")         // 0.0–1.0
+
+  // Return metrics
+  totalReturnPct  Float?   @map("total_return_pct") // % over period
+  annualizedReturn Float?  @map("annualized_return")
+  avgWinPct       Float?   @map("avg_win_pct")
+  avgLossPct      Float?   @map("avg_loss_pct")
+  profitFactor    Float?   @map("profit_factor")    // gross profit / gross loss
+
+  // Risk metrics
+  maxDrawdownPct  Float?   @map("max_drawdown_pct") // largest peak-to-trough %
+  sharpeRatio     Float?   @map("sharpe_ratio")
+  maxConsecLosses Int?     @map("max_consec_losses")
+
+  // Context
+  startPrice      Float?   @map("start_price")
+  endPrice        Float?   @map("end_price")
+  buyHoldReturn   Float?   @map("buy_hold_return") // benchmark comparison
+  disclaimer      String   @default("Backtesting uses historical data. Past performance does not guarantee future results. This is for educational purposes only, not financial advice.") @map("disclaimer")
+
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  run BacktestRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([symbol])
+  @@map("backtest_results")
+}
+
+model BacktestSignal {
+  id          String   @id @default(uuid())
+  runId       String   @map("run_id")
+  symbol      String
+  signalDate  DateTime @map("signal_date") @db.Date
+  signalType  String   @map("signal_type") // buy | sell | hold
+  price       Float
+  quantity    Float    @default(1.0)
+  reasonCode  String?  @map("reason_code")  // e.g. ma_cross_up, rsi_oversold
+  reasonText  String?  @db.Text @map("reason_text")
+  pnlPct      Float?   @map("pnl_pct")      // % gain/loss from entry to exit
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  run BacktestRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId])
+  @@index([symbol])
+  @@index([signalDate])
+  @@map("backtest_signals")
+}

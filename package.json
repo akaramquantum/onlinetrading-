@@ -1,0 +1,33 @@
+{
+  "name": "egx-portal",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "turbo run dev",
+    "dev:backend": "npm run dev --workspace=backend",
+    "dev:frontend": "npm run dev --workspace=frontend",
+    "dev:ai": "cd ai && uvicorn main:app --reload --host 0.0.0.0 --port 8000",
+    "dev:worker": "cd ai && celery -A workers.celery_app worker --loglevel=info --pool=solo -Q queue.market,queue.news,queue.ai,queue.social,queue.alerts,queue.ops",
+    "dev:beat": "cd ai && celery -A workers.celery_app beat --loglevel=info",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "db:generate": "cd backend && npx prisma generate",
+    "db:migrate": "cd backend && npx prisma migrate dev",
+    "db:seed": "cd backend && npx prisma db seed",
+    "db:studio": "cd backend && npx prisma studio"
+  },
+  "devDependencies": {
+    "turbo": "^2.3.0",
+    "typescript": "^5.7.2"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

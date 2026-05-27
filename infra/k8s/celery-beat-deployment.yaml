@@ -1,0 +1,84 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# EGX Portal — Celery Beat (scheduler) Deployment
+# ─────────────────────────────────────────────────────────────────────────────
+# CRITICAL: never scale beyond 1 replica — multiple beats will cause
+# duplicate scheduling, double-firing of cron jobs, and data corruption.
+# This is enforced by:
+#   - replicas: 1
+#   - strategy.type: Recreate (so we never have two pods even for a moment)
+# Any future HPA must EXPLICITLY skip this Deployment.
+# ─────────────────────────────────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: celery-beat
+  namespace: egx-portal-prod
+  labels:
+    app.kubernetes.io/name: celery-beat
+    app.kubernetes.io/part-of: egx-portal
+    app.kubernetes.io/component: scheduler
+  annotations:
+    # Reminder for ops: do not autoscale this deployment.
+    egx-portal/singleton: "true"
+    egx-portal/scaling-policy: "never-scale-beyond-1"
+spec:
+  # CRITICAL: never scale beyond 1 replica — multiple beats will cause
+  # duplicate scheduling. Do not change this without a redesigned
+  # leader-election strategy.
+  replicas: 1
+  strategy:
+    # Recreate guarantees the old pod terminates before the new one starts,
+    # so we never run two beats simultaneously even during a rollout.
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: celery-beat
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: celery-beat
+        app.kubernetes.io/part-of: egx-portal
+        app.kubernetes.io/component: scheduler
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: celery-beat
+          image: ghcr.io/egx-portal/ai-service:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - celery
+            - -A
+            - workers.celery_app
+            - beat
+            - --loglevel=info
+          envFrom:
+            - configMapRef:
+                name: egx-portal-config
+            - secretRef:
+                name: egx-portal-secrets
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          livenessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -c
+                - "pgrep -f 'celery.*beat' > /dev/null"
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop:
+                - ALL

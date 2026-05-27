@@ -1,0 +1,73 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# EGX Portal — non-secret environment configuration.
+# Secret values (DB passwords, JWT secrets, API keys) belong in `secrets.yaml`.
+# ─────────────────────────────────────────────────────────────────────────────
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: egx-portal-config
+  namespace: egx-portal-prod
+  labels:
+    app.kubernetes.io/name: egx-portal
+    app.kubernetes.io/part-of: egx-portal
+data:
+  # ── Runtime mode ──────────────────────────────────────────────────────────
+  NODE_ENV: "production"
+  APP_ENV: "production"
+  LOG_LEVEL: "info"
+  ENABLE_DEBUG: "false"
+
+  # ── Public URLs ───────────────────────────────────────────────────────────
+  APP_NAME: "EGX AI Decision Intelligence Portal"
+  APP_URL: "https://egx-portal.example.com"
+  API_URL: "https://egx-portal.example.com/api"
+  AI_SERVICE_URL: "http://ai-service:8000"
+  FRONTEND_URL: "https://egx-portal.example.com"
+  ALLOWED_ORIGINS: "https://egx-portal.example.com"
+
+  # ── Service-internal hostnames (cluster DNS) ──────────────────────────────
+  POSTGRES_HOST: "postgres"
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: "egxportal"
+  REDIS_HOST: "redis"
+  REDIS_PORT: "6379"
+  OPENSEARCH_URL: "http://opensearch:9200"
+  MINIO_ENDPOINT: "minio"
+  MINIO_PORT: "9000"
+  MINIO_USE_SSL: "false"
+  MINIO_BUCKET_RAW: "egx-raw"
+  MINIO_BUCKET_EVIDENCE: "egx-evidence"
+
+  # ── API / app config ──────────────────────────────────────────────────────
+  PORT: "3001"
+  JWT_ACCESS_EXPIRES_IN: "15m"
+  JWT_REFRESH_EXPIRES_IN: "7d"
+
+  # ── AI provider selection (keys live in secrets) ──────────────────────────
+  LLM_PROVIDER: "openai"
+  OPENAI_MODEL: "gpt-4o"
+  DEEPSEEK_API_URL: "https://api.deepseek.com"
+
+  # ── Celery / workers ──────────────────────────────────────────────────────
+  CELERY_BROKER_URL_TEMPLATE: "redis://:PASSWORD@redis:6379/0"
+  CELERY_RESULT_BACKEND_TEMPLATE: "redis://:PASSWORD@redis:6379/1"
+
+  # ── Monitoring ────────────────────────────────────────────────────────────
+  PROMETHEUS_PORT: "9090"
+  SENTRY_ENVIRONMENT: "production"
+
+  # ── Feature flags ─────────────────────────────────────────────────────────
+  FEATURE_SOCIAL_INTELLIGENCE: "false"
+  FEATURE_BACKTESTING: "false"
+  FEATURE_ADVANCED_ALERTS: "true"
+  FEATURE_OPERATIONS_CENTER: "true"
+  FEATURE_REAL_TIME_DATA: "false"
+
+  # ── Rate limits ───────────────────────────────────────────────────────────
+  RATE_LIMIT_WINDOW_MS: "60000"
+  RATE_LIMIT_MAX: "100"
+  RATE_LIMIT_PER_MIN: "100"
+
+  # ── Uploads ───────────────────────────────────────────────────────────────
+  UPLOAD_DIR: "/var/lib/egx/uploads"
+  MAX_FILE_SIZE_MB: "20"

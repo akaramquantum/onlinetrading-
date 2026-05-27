@@ -1,0 +1,7 @@
+# Default owners for all files
+* @egx-portal-team
+
+# Critical security paths require extra review
+/backend/src/auth/ @egx-portal-security
+/backend/prisma/ @egx-portal-security
+.github/ @egx-portal-security

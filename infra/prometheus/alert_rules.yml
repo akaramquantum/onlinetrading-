@@ -1,0 +1,170 @@
+groups:
+  - name: egx-portal-availability
+    interval: 30s
+    rules:
+      - alert: ApiDown
+        expr: up{job="api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: api
+        annotations:
+          summary: "API service is down"
+          description: "The NestJS API has been unreachable for 2 minutes. Check container/pod status and recent deployments."
+          runbook: "docs/production-runbook.md#api-returns-5xx-or-is-unreachable"
+
+      - alert: AiServiceDown
+        expr: up{job="ai-service"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: ai-service
+        annotations:
+          summary: "AI service is down"
+          description: "The FastAPI AI service has been unreachable for 2 minutes. Multi-agent analysis will be unavailable."
+          runbook: "docs/production-runbook.md#ai-service-unreachable"
+
+      - alert: DatabaseDown
+        expr: up{job="postgres"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: postgres
+        annotations:
+          summary: "PostgreSQL is unreachable"
+          description: "Postgres exporter cannot reach the database. All write/read paths will fail."
+          runbook: "docs/production-runbook.md#database-unreachable"
+
+      - alert: RedisDown
+        expr: up{job="redis"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: redis
+        annotations:
+          summary: "Redis is unreachable"
+          description: "Cache and Celery broker are unavailable; background jobs will not run."
+
+  - name: egx-portal-jobs
+    interval: 60s
+    rules:
+      - alert: JobFailureRateHigh
+        expr: (sum(rate(background_jobs_failed_total[1h])) / sum(rate(background_jobs_total[1h]))) > 0.2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Background job failure rate above 20%"
+          description: "More than 20% of background jobs failed in the past hour. Inspect the Operations Center for failing job classes."
+          runbook: "docs/production-runbook.md#high-job-failure-rate"
+
+      - alert: CeleryQueueGrowing
+        expr: celery_queue_depth > 1000
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Celery queue depth growing"
+          description: "Queue depth has exceeded 1000 for 15 minutes; consider scaling workers or investigating slow tasks."
+
+      - alert: DeadLetterQueueNonEmpty
+        expr: dead_letter_queue_depth > 50
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Dead-letter queue accumulating items"
+          description: "More than 50 items have been moved to the DLQ. Investigate the Operations Center > Failed Jobs view."
+
+  - name: egx-portal-data-freshness
+    interval: 5m
+    rules:
+      - alert: MarketDataStale
+        expr: time() - data_freshness_last_success_seconds{category="market_prices"} > 3600
+        for: 30m
+        labels:
+          severity: warning
+          source_category: market_prices
+        annotations:
+          summary: "Market data has not refreshed in over 1 hour"
+          description: "Market data collectors appear stuck. Check Operations Center > Source Health."
+
+      - alert: NewsCollectionStale
+        expr: time() - data_freshness_last_success_seconds{category="news"} > 7200
+        for: 30m
+        labels:
+          severity: warning
+          source_category: news
+        annotations:
+          summary: "News collection stale (>2h)"
+          description: "News scrapers have not posted a successful run in the last 2 hours."
+
+      - alert: DisclosuresStale
+        expr: time() - data_freshness_last_success_seconds{category="disclosures"} > 14400
+        for: 30m
+        labels:
+          severity: warning
+          source_category: disclosures
+        annotations:
+          summary: "Disclosures collection stale (>4h)"
+
+  - name: egx-portal-performance
+    interval: 1m
+    rules:
+      - alert: HighLatency
+        expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le)) > 5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "API 95th percentile latency over 5s"
+          description: "P95 latency above 5 seconds for 10 minutes. Check DB connections, slow queries, and AI service backpressure."
+
+      - alert: HighErrorRate
+        expr: (sum(rate(http_requests_total{status=~"5.."}[5m])) / sum(rate(http_requests_total[5m]))) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "HTTP 5xx error rate above 5%"
+          description: "More than 5% of HTTP responses are 5xx over the last 5 minutes. Check logs immediately."
+          runbook: "docs/production-runbook.md#api-returns-5xx-or-is-unreachable"
+
+      - alert: DatabaseConnectionFailures
+        expr: increase(db_connection_errors_total[5m]) > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Database connection failures detected"
+          description: "More than 5 DB connection errors in 5 minutes. Check connection pool sizing and DB availability."
+
+  - name: egx-portal-resources
+    interval: 1m
+    rules:
+      - alert: HighMemoryUsage
+        expr: (node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes) / node_memory_MemTotal_bytes > 0.9
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Node memory usage above 90%"
+          description: "Sustained high memory usage. Consider scaling out or investigating leaks."
+
+      - alert: HighCpuUsage
+        expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 90
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Node CPU usage above 90%"
+
+      - alert: DiskFillingUp
+        expr: (node_filesystem_size_bytes{mountpoint="/"} - node_filesystem_avail_bytes{mountpoint="/"}) / node_filesystem_size_bytes{mountpoint="/"} > 0.85
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Disk usage above 85%"
+          description: "Root filesystem is filling up. Rotate logs and archive old background_jobs rows."
+          runbook: "docs/production-runbook.md#disk-filling-up"

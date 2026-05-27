@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: egx-portal-prod
+  labels:
+    app.kubernetes.io/name: egx-portal
+    app.kubernetes.io/part-of: egx-portal
+    environment: production

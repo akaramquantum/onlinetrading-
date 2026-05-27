@@ -1,0 +1,70 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# EGX Portal — Ingress (assumes nginx-ingress controller + cert-manager)
+# ─────────────────────────────────────────────────────────────────────────────
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: egx-portal-ingress
+  namespace: egx-portal-prod
+  labels:
+    app.kubernetes.io/name: egx-portal
+    app.kubernetes.io/part-of: egx-portal
+  annotations:
+    # ── nginx-ingress controller ────────────────────────────────────────────
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "10"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/enable-cors: "false"
+
+    # ── Rate limiting (per client IP) ───────────────────────────────────────
+    nginx.ingress.kubernetes.io/limit-rps: "10"
+    nginx.ingress.kubernetes.io/limit-burst-multiplier: "5"
+    nginx.ingress.kubernetes.io/limit-connections: "20"
+
+    # ── Security headers (in addition to controller defaults) ───────────────
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      more_set_headers "X-Frame-Options: DENY";
+      more_set_headers "X-Content-Type-Options: nosniff";
+      more_set_headers "Referrer-Policy: strict-origin-when-cross-origin";
+
+    # ── cert-manager for automated TLS (Let's Encrypt) ──────────────────────
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    # If you use a different issuer name, update above. Make sure the issuer
+    # exists in the cluster (`kubectl get clusterissuer`).
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - egx-portal.example.com
+      secretName: egx-portal-tls
+  rules:
+    - host: egx-portal.example.com
+      http:
+        paths:
+          # /api/* → NestJS API
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: api-service
+                port:
+                  number: 3001
+          # /ai/* → FastAPI AI service
+          - path: /ai
+            pathType: Prefix
+            backend:
+              service:
+                name: ai-service
+                port:
+                  number: 8000
+          # Everything else → Next.js web
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web-service
+                port:
+                  number: 3000
