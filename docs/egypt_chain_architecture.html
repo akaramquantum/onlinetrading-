@@ -1,0 +1,1432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Egypt Chain — Interactive Architecture Explorer</title>
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --surface: #111827;
+    --surface2: #1a2235;
+    --border: #1e2d45;
+    --accent: #3b82f6;
+    --accent2: #10b981;
+    --accent3: #f59e0b;
+    --accent4: #8b5cf6;
+    --accent5: #ef4444;
+    --accent6: #06b6d4;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --highlight: #fbbf24;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+
+  /* HEADER */
+  header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 16px 24px; display: flex; align-items: center; gap: 16px; }
+  .logo { font-size: 20px; font-weight: 700; color: var(--accent); letter-spacing: -0.5px; }
+  .logo span { color: var(--accent2); }
+  .tagline { color: var(--muted); font-size: 13px; }
+  .header-tabs { margin-left: auto; display: flex; gap: 4px; }
+  .htab { padding: 6px 14px; border-radius: 6px; font-size: 13px; cursor: pointer; color: var(--muted); border: 1px solid transparent; transition: all 0.2s; }
+  .htab.active, .htab:hover { background: var(--surface2); color: var(--text); border-color: var(--border); }
+  .htab.active { color: var(--accent); border-color: var(--accent); }
+
+  /* MAIN LAYOUT */
+  .main { display: flex; height: calc(100vh - 57px); overflow: hidden; }
+
+  /* LEFT — DIAGRAM */
+  .diagram-panel { flex: 1; overflow-y: auto; padding: 24px; min-width: 0; }
+  .diagram-title { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 16px; }
+
+  /* LAYERS */
+  .layer { margin-bottom: 12px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .layer-header { padding: 10px 16px; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+  .layer-num { width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+  .layer-name { font-size: 13px; font-weight: 600; }
+  .layer-desc { font-size: 11px; color: var(--muted); margin-left: auto; }
+  .layer-body { padding: 0 12px 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+
+  /* COMPONENTS */
+  .comp { padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border); cursor: pointer; transition: all 0.18s; min-width: 140px; flex: 1; max-width: 220px; }
+  .comp:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: 0 0 12px rgba(59,130,246,0.2); }
+  .comp.selected { border-color: var(--accent); background: rgba(59,130,246,0.1); box-shadow: 0 0 16px rgba(59,130,246,0.3); }
+  .comp-icon { font-size: 18px; margin-bottom: 4px; }
+  .comp-name { font-size: 12px; font-weight: 600; }
+  .comp-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .comp-badge { display: inline-block; margin-top: 5px; padding: 2px 7px; border-radius: 10px; font-size: 10px; font-weight: 600; }
+
+  /* LAYER COLORS */
+  .l1 .layer-header { background: rgba(59,130,246,0.07); }
+  .l1 .layer-num { background: rgba(59,130,246,0.2); color: var(--accent); }
+  .l2 .layer-header { background: rgba(16,185,129,0.07); }
+  .l2 .layer-num { background: rgba(16,185,129,0.2); color: var(--accent2); }
+  .l3 .layer-header { background: rgba(245,158,11,0.07); }
+  .l3 .layer-num { background: rgba(245,158,11,0.2); color: var(--accent3); }
+  .l4 .layer-header { background: rgba(139,92,246,0.07); }
+  .l4 .layer-num { background: rgba(139,92,246,0.2); color: var(--accent4); }
+  .l5 .layer-header { background: rgba(6,182,212,0.07); }
+  .l5 .layer-num { background: rgba(6,182,212,0.2); color: var(--accent6); }
+  .l6 .layer-header { background: rgba(239,68,68,0.07); }
+  .l6 .layer-num { background: rgba(239,68,68,0.2); color: var(--accent5); }
+
+  /* RIGHT — DETAIL PANEL */
+  .detail-panel { width: 420px; flex-shrink: 0; background: var(--surface); border-left: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+  .detail-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: var(--muted); gap: 12px; text-align: center; padding: 40px; }
+  .detail-empty .hint { font-size: 28px; }
+  .detail-empty p { font-size: 13px; line-height: 1.6; }
+  .detail-content { display: none; flex-direction: column; height: 100%; }
+  .detail-content.visible { display: flex; }
+  .detail-top { padding: 20px; border-bottom: 1px solid var(--border); }
+  .detail-icon { font-size: 28px; margin-bottom: 8px; }
+  .detail-name { font-size: 18px; font-weight: 700; }
+  .detail-layer { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .detail-tagline { font-size: 13px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+
+  /* DETAIL TABS */
+  .dtabs { display: flex; border-bottom: 1px solid var(--border); }
+  .dtab { flex: 1; padding: 10px; text-align: center; font-size: 12px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; transition: all 0.2s; }
+  .dtab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .dtab:hover { color: var(--text); }
+  .dtab-body { flex: 1; overflow-y: auto; padding: 16px; }
+  .dtab-pane { display: none; }
+  .dtab-pane.active { display: block; }
+
+  /* DETAIL CONTENT ELEMENTS */
+  .section-title { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); margin-bottom: 10px; margin-top: 16px; }
+  .section-title:first-child { margin-top: 0; }
+  .pill-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+  .pill { padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 500; border: 1px solid; }
+  .pill-blue { color: var(--accent); border-color: rgba(59,130,246,0.4); background: rgba(59,130,246,0.1); }
+  .pill-green { color: var(--accent2); border-color: rgba(16,185,129,0.4); background: rgba(16,185,129,0.1); }
+  .pill-amber { color: var(--accent3); border-color: rgba(245,158,11,0.4); background: rgba(245,158,11,0.1); }
+  .pill-purple { color: var(--accent4); border-color: rgba(139,92,246,0.4); background: rgba(139,92,246,0.1); }
+  .pill-red { color: var(--accent5); border-color: rgba(239,68,68,0.4); background: rgba(239,68,68,0.1); }
+  .pill-cyan { color: var(--accent6); border-color: rgba(6,182,212,0.4); background: rgba(6,182,212,0.1); }
+
+  .conn-item { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border-radius: 6px; background: var(--surface2); margin-bottom: 6px; font-size: 12px; }
+  .conn-dir { flex-shrink: 0; font-size: 16px; }
+  .conn-text strong { display: block; font-weight: 600; }
+  .conn-text span { color: var(--muted); font-size: 11px; }
+
+  .decision-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 10px; font-size: 12px; line-height: 1.6; }
+  .decision-card .why { color: var(--accent3); font-weight: 600; font-size: 11px; margin-top: 6px; }
+
+  .metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .metric-card { background: var(--surface2); border-radius: 8px; padding: 10px; text-align: center; }
+  .metric-val { font-size: 20px; font-weight: 700; color: var(--accent2); }
+  .metric-label { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  /* FLOW VIEW */
+  .flow-panel { padding: 24px; overflow-y: auto; }
+  .flow-title { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+  .flow-sub { color: var(--muted); font-size: 13px; margin-bottom: 24px; }
+  .flow-step { display: flex; gap: 16px; margin-bottom: 4px; }
+  .flow-line { display: flex; flex-direction: column; align-items: center; }
+  .flow-dot { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; flex-shrink: 0; }
+  .flow-connector { width: 2px; flex: 1; min-height: 16px; margin: 2px 0; }
+  .flow-body { flex: 1; padding: 10px 14px; border-radius: 8px; margin-bottom: 4px; }
+  .flow-step-title { font-size: 13px; font-weight: 600; }
+  .flow-step-desc { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.5; }
+  .flow-step-tag { font-size: 10px; font-weight: 600; padding: 2px 8px; border-radius: 10px; display: inline-block; margin-top: 5px; }
+
+  /* TOKENOMICS */
+  .token-section { margin-bottom: 20px; }
+  .token-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: var(--surface2); border-radius: 6px; margin-bottom: 4px; font-size: 12px; }
+  .token-label { color: var(--muted); }
+  .token-value { font-weight: 600; }
+  .bar-wrap { background: var(--surface2); border-radius: 6px; overflow: hidden; height: 8px; margin-bottom: 6px; }
+  .bar-fill { height: 100%; border-radius: 6px; }
+
+  /* SECTION 21 CALLOUT */
+  .s21 { background: rgba(239,68,68,0.08); border: 1px solid rgba(239,68,68,0.3); border-radius: 8px; padding: 12px; font-size: 12px; line-height: 1.6; margin-top: 8px; }
+  .s21 .s21-title { color: var(--accent5); font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px; }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">Egypt<span>Chain</span></div>
+    <div class="tagline">CBE-Grade Permissioned Blockchain Infrastructure</div>
+  </div>
+  <div class="header-tabs">
+    <div class="htab active" onclick="showView('arch')">Architecture</div>
+    <div class="htab" onclick="showView('flow')">Tx Lifecycle</div>
+    <div class="htab" onclick="showView('token')">Tokenomics</div>
+    <div class="htab" onclick="showView('s21')">Section 21</div>
+  </div>
+</header>
+
+<div class="main">
+
+  <!-- ARCHITECTURE VIEW -->
+  <div id="view-arch" style="display:flex;flex:1;overflow:hidden;min-width:0;">
+    <div class="diagram-panel">
+      <div class="diagram-title">6-Layer Architecture — Click any component for deep dive</div>
+
+      <!-- L1 -->
+      <div class="layer l1">
+        <div class="layer-header">
+          <div class="layer-num">1</div>
+          <div class="layer-name">Client &amp; Access Layer</div>
+          <div class="layer-desc">User-facing interfaces + bank integration points</div>
+        </div>
+        <div class="layer-body">
+          <div class="comp" onclick="select('web-portal')">
+            <div class="comp-icon">🖥️</div>
+            <div class="comp-name">Web Portal</div>
+            <div class="comp-sub">Next.js 14 + App Router</div>
+            <div class="comp-badge pill-blue">Next.js</div>
+          </div>
+          <div class="comp" onclick="select('mobile-sdk')">
+            <div class="comp-icon">📱</div>
+            <div class="comp-name">Mobile SDK</div>
+            <div class="comp-sub">React Native / Flutter</div>
+            <div class="comp-badge pill-green">SDK</div>
+          </div>
+          <div class="comp" onclick="select('bank-api')">
+            <div class="comp-icon">🏦</div>
+            <div class="comp-name">Bank Integration API</div>
+            <div class="comp-sub">REST + gRPC + ISO 20022</div>
+            <div class="comp-badge pill-amber">ISO 20022</div>
+          </div>
+          <div class="comp" onclick="select('cbe-gateway')">
+            <div class="comp-icon">🏛️</div>
+            <div class="comp-name">CBE Regulatory Gateway</div>
+            <div class="comp-sub">OAuth 2.0 + mTLS</div>
+            <div class="comp-badge pill-red">Regulated</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- L2 -->
+      <div class="layer l2">
+        <div class="layer-header">
+          <div class="layer-num">2</div>
+          <div class="layer-name">API Gateway &amp; Orchestration</div>
+          <div class="layer-desc">Routing, auth, rate limiting, circuit breaking</div>
+        </div>
+        <div class="layer-body">
+          <div class="comp" onclick="select('api-gateway')">
+            <div class="comp-icon">🔀</div>
+            <div class="comp-name">API Gateway</div>
+            <div class="comp-sub">Kong + Nginx</div>
+            <div class="comp-badge pill-green">Kong</div>
+          </div>
+          <div class="comp" onclick="select('tx-router')">
+            <div class="comp-icon">🧭</div>
+            <div class="comp-name">Transaction Router</div>
+            <div class="comp-sub">Priority queue + load balancer</div>
+            <div class="comp-badge pill-cyan">Redis</div>
+          </div>
+          <div class="comp" onclick="select('auth-service')">
+            <div class="comp-icon">🔐</div>
+            <div class="comp-name">Auth &amp; Identity</div>
+            <div class="comp-sub">JWT + HSM-backed signing</div>
+            <div class="comp-badge pill-red">HSM</div>
+          </div>
+          <div class="comp" onclick="select('rate-limiter')">
+            <div class="comp-icon">⚡</div>
+            <div class="comp-name">Rate Limiter</div>
+            <div class="comp-sub">Sliding window + circuit breaker</div>
+            <div class="comp-badge pill-amber">Redis</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- L3 -->
+      <div class="layer l3">
+        <div class="layer-header">
+          <div class="layer-num">3</div>
+          <div class="layer-name">Core Blockchain Protocol</div>
+          <div class="layer-desc">Istanbul BFT consensus · EVM state machine · 2s finality</div>
+        </div>
+        <div class="layer-body">
+          <div class="comp" onclick="select('ibft')">
+            <div class="comp-icon">⛓️</div>
+            <div class="comp-name">Istanbul BFT Engine</div>
+            <div class="comp-sub">IBFT 2.0 — deterministic finality</div>
+            <div class="comp-badge pill-amber">2s finality</div>
+          </div>
+          <div class="comp" onclick="select('mempool')">
+            <div class="comp-icon">📥</div>
+            <div class="comp-name">Transaction Pool</div>
+            <div class="comp-sub">Mempool + priority queue</div>
+            <div class="comp-badge pill-blue">Ordered</div>
+          </div>
+          <div class="comp" onclick="select('block-producer')">
+            <div class="comp-icon">📦</div>
+            <div class="comp-name">Block Producer</div>
+            <div class="comp-sub">Validator rotation + Besu</div>
+            <div class="comp-badge pill-green">Besu</div>
+          </div>
+          <div class="comp" onclick="select('evm')">
+            <div class="comp-icon">⚙️</div>
+            <div class="comp-name">EVM State Machine</div>
+            <div class="comp-sub">Hyperledger Besu fork</div>
+            <div class="comp-badge pill-purple">EVM</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- L4 -->
+      <div class="layer l4">
+        <div class="layer-header">
+          <div class="layer-num">4</div>
+          <div class="layer-name">Token Engine</div>
+          <div class="layer-desc">EGC issuance · VOC calculation · Section 21 reserve compliance</div>
+        </div>
+        <div class="layer-body">
+          <div class="comp" onclick="select('egc-manager')">
+            <div class="comp-icon">🪙</div>
+            <div class="comp-name">EGC Token Manager</div>
+            <div class="comp-sub">ERC-20 compatible + permissioned</div>
+            <div class="comp-badge pill-purple">EGC</div>
+          </div>
+          <div class="comp" onclick="select('voc-calc')">
+            <div class="comp-icon">📐</div>
+            <div class="comp-name">VOC Calculator</div>
+            <div class="comp-sub">Value of Collateral engine</div>
+            <div class="comp-badge pill-amber">Real-time</div>
+          </div>
+          <div class="comp" onclick="select('s21-reserve')">
+            <div class="comp-icon">🛡️</div>
+            <div class="comp-name">Section 21 Reserve</div>
+            <div class="comp-sub">CBE compliance enforcement</div>
+            <div class="comp-badge pill-red">Regulated</div>
+          </div>
+          <div class="comp" onclick="select('issuance')">
+            <div class="comp-icon">🔄</div>
+            <div class="comp-name">Issuance &amp; Burn Controller</div>
+            <div class="comp-sub">Mint/burn with audit trail</div>
+            <div class="comp-badge pill-green">Audited</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- L5 -->
+      <div class="layer l5">
+        <div class="layer-header">
+          <div class="layer-num">5</div>
+          <div class="layer-name">Data &amp; Storage Layer</div>
+          <div class="layer-desc">Dual-DB pattern · Kafka event bus · vector search</div>
+        </div>
+        <div class="layer-body">
+          <div class="comp" onclick="select('merkle-trie')">
+            <div class="comp-icon">🌳</div>
+            <div class="comp-name">On-Chain State</div>
+            <div class="comp-sub">Merkle-Patricia Trie (immutable)</div>
+            <div class="comp-badge pill-cyan">Cryptographic</div>
+          </div>
+          <div class="comp" onclick="select('postgres')">
+            <div class="comp-icon">🗄️</div>
+            <div class="comp-name">PostgreSQL + TimescaleDB</div>
+            <div class="comp-sub">KYC, reporting, PII (off-chain)</div>
+            <div class="comp-badge pill-blue">Off-chain</div>
+          </div>
+          <div class="comp" onclick="select('kafka')">
+            <div class="comp-icon">📡</div>
+            <div class="comp-name">Event Bus</div>
+            <div class="comp-sub">Apache Kafka — 7-year retention</div>
+            <div class="comp-badge pill-red">7yr retention</div>
+          </div>
+          <div class="comp" onclick="select('minio')">
+            <div class="comp-icon">📂</div>
+            <div class="comp-name">Object Storage</div>
+            <div class="comp-sub">MinIO / S3 — docs, KYC files</div>
+            <div class="comp-badge pill-amber">S3-compat</div>
+          </div>
+          <div class="comp" onclick="select('pgvector')">
+            <div class="comp-icon">🔍</div>
+            <div class="comp-name">pgvector + OpenSearch</div>
+            <div class="comp-sub">Semantic + full-text search</div>
+            <div class="comp-badge pill-purple">Vector</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- L6 -->
+      <div class="layer l6">
+        <div class="layer-header">
+          <div class="layer-num">6</div>
+          <div class="layer-name">Infrastructure &amp; Resilience</div>
+          <div class="layer-desc">HSM · DR &lt;10s RPO · Observability · KYC/AML</div>
+        </div>
+        <div class="layer-body">
+          <div class="comp" onclick="select('hsm')">
+            <div class="comp-icon">🔑</div>
+            <div class="comp-name">HSM Key Management</div>
+            <div class="comp-sub">Hardware Security Modules</div>
+            <div class="comp-badge pill-red">FIPS 140-2</div>
+          </div>
+          <div class="comp" onclick="select('dr')">
+            <div class="comp-icon">🔁</div>
+            <div class="comp-name">DR Failover Cluster</div>
+            <div class="comp-sub">Active-passive, &lt;10s RPO</div>
+            <div class="comp-badge pill-amber">&lt;10s RPO</div>
+          </div>
+          <div class="comp" onclick="select('observability')">
+            <div class="comp-icon">📊</div>
+            <div class="comp-name">Observability Stack</div>
+            <div class="comp-sub">Prometheus + Grafana + Loki + Jaeger</div>
+            <div class="comp-badge pill-green">OTel</div>
+          </div>
+          <div class="comp" onclick="select('kyc-aml')">
+            <div class="comp-icon">🪪</div>
+            <div class="comp-name">KYC / AML Service</div>
+            <div class="comp-sub">CBE-compliant identity verification</div>
+            <div class="comp-badge pill-cyan">CBE</div>
+          </div>
+          <div class="comp" onclick="select('contract-registry')">
+            <div class="comp-icon">📋</div>
+            <div class="comp-name">Smart Contract Registry</div>
+            <div class="comp-sub">Versioned + audit trail</div>
+            <div class="comp-badge pill-purple">Versioned</div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- end diagram-panel -->
+
+    <!-- DETAIL PANEL -->
+    <div class="detail-panel">
+      <div class="detail-empty" id="detail-empty">
+        <div class="hint">👆</div>
+        <p>Click any component in the diagram to explore its tech stack, design rationale, and connections.</p>
+      </div>
+      <div class="detail-content" id="detail-content">
+        <div class="detail-top">
+          <div class="detail-icon" id="d-icon"></div>
+          <div class="detail-name" id="d-name"></div>
+          <div class="detail-layer" id="d-layer"></div>
+          <div class="detail-tagline" id="d-tagline"></div>
+        </div>
+        <div class="dtabs">
+          <div class="dtab active" onclick="dtab('overview')">Overview</div>
+          <div class="dtab" onclick="dtab('stack')">Tech Stack</div>
+          <div class="dtab" onclick="dtab('connections')">Connections</div>
+          <div class="dtab" onclick="dtab('decisions')">Design</div>
+        </div>
+        <div class="dtab-body">
+          <div class="dtab-pane active" id="pane-overview"></div>
+          <div class="dtab-pane" id="pane-stack"></div>
+          <div class="dtab-pane" id="pane-connections"></div>
+          <div class="dtab-pane" id="pane-decisions"></div>
+        </div>
+      </div>
+    </div>
+  </div><!-- end view-arch -->
+
+  <!-- TX LIFECYCLE VIEW -->
+  <div id="view-flow" style="display:none;flex:1;overflow-y:auto;">
+    <div class="flow-panel">
+      <div class="flow-title">Transaction Lifecycle</div>
+      <div class="flow-sub">End-to-end path of a single interbank settlement transaction through Egypt Chain</div>
+      <div id="flow-steps"></div>
+    </div>
+  </div>
+
+  <!-- TOKENOMICS VIEW -->
+  <div id="view-token" style="display:none;flex:1;overflow-y:auto;">
+    <div class="flow-panel">
+      <div class="flow-title">EGC Token Architecture</div>
+      <div class="flow-sub">Token Engine deep dive — issuance mechanics, VOC calculation, reserve compliance</div>
+      <div id="token-content"></div>
+    </div>
+  </div>
+
+  <!-- SECTION 21 VIEW -->
+  <div id="view-s21" style="display:none;flex:1;overflow-y:auto;">
+    <div class="flow-panel">
+      <div class="flow-title">Section 21 Resilience Doctrine</div>
+      <div class="flow-sub">How CBE's Section 21 requirements propagate across all 6 architecture layers</div>
+      <div id="s21-content"></div>
+    </div>
+  </div>
+
+</div><!-- end main -->
+
+<script>
+// ─── COMPONENT DATA ───────────────────────────────────────────────────────────
+const COMPONENTS = {
+  'web-portal': {
+    icon: '🖥️', name: 'Web Portal', layer: 'Layer 1 — Client & Access',
+    tagline: 'Primary interface for bank operators, CBE auditors, and institutional users.',
+    overview: `<div class="section-title">Purpose</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8">The Web Portal is the primary operational interface. It serves three distinct user roles: <strong>Bank Operators</strong> (initiate transactions, view settlement status), <strong>CBE Auditors</strong> (read-only compliance dashboards, Section 21 reports), and <strong>System Administrators</strong> (node health, key rotation, token supply management).</p>
+      <div class="section-title" style="margin-top:16px">Key Screens</div>
+      <div class="pill-row">
+        <span class="pill pill-blue">Settlement Dashboard</span><span class="pill pill-blue">Token Supply Monitor</span>
+        <span class="pill pill-blue">Validator Status</span><span class="pill pill-blue">Compliance Reports</span>
+        <span class="pill pill-blue">KYC Queue</span><span class="pill pill-blue">Audit Log</span>
+      </div>
+      <div class="metric-grid" style="margin-top:16px">
+        <div class="metric-card"><div class="metric-val">99.9%</div><div class="metric-label">Uptime SLA</div></div>
+        <div class="metric-card"><div class="metric-val">&lt;200ms</div><div class="metric-label">Page Load Target</div></div>
+        <div class="metric-card"><div class="metric-val">3</div><div class="metric-label">User Role Types</div></div>
+        <div class="metric-card"><div class="metric-val">RTL</div><div class="metric-label">Arabic Support</div></div>
+      </div>`,
+    stack: `<div class="section-title">Frontend Framework</div>
+      <div class="pill-row"><span class="pill pill-blue">Next.js 14 (App Router)</span><span class="pill pill-blue">TypeScript</span><span class="pill pill-blue">React 18</span></div>
+      <div class="section-title">UI Layer</div>
+      <div class="pill-row"><span class="pill pill-green">Tailwind CSS</span><span class="pill pill-green">shadcn/ui</span><span class="pill pill-green">Radix UI</span></div>
+      <div class="section-title">Data Visualization</div>
+      <div class="pill-row"><span class="pill pill-amber">TradingView LW Charts</span><span class="pill pill-amber">Recharts</span><span class="pill pill-amber">D3.js</span></div>
+      <div class="section-title">State & Auth</div>
+      <div class="pill-row"><span class="pill pill-purple">Zustand</span><span class="pill pill-purple">TanStack Query</span><span class="pill pill-purple">NextAuth.js</span></div>
+      <div class="section-title">Real-time</div>
+      <div class="pill-row"><span class="pill pill-cyan">WebSocket (Socket.io)</span><span class="pill pill-cyan">Server-Sent Events</span></div>`,
+    connections: [
+      {dir:'→', target:'API Gateway', desc:'All API calls route through Kong gateway via HTTPS'},
+      {dir:'→', target:'Auth & Identity', desc:'JWT tokens validated on every request; HSM-backed for admin ops'},
+      {dir:'←', target:'Event Bus (Kafka)', desc:'Real-time settlement updates pushed via WebSocket relay'},
+      {dir:'→', target:'CBE Regulatory Gateway', desc:'Compliance report exports routed via mTLS channel'},
+    ],
+    decisions: [
+      {title:'App Router over Pages Router', why:'Server Components reduce bundle size for data-heavy dashboards. Streaming allows partial hydration of settlement tables.'},
+      {title:'Separate CBE auditor views', why:'Auditors are read-only; isolating their routes prevents accidental mutations and simplifies access control auditing.'},
+      {title:'Arabic/RTL from day one', why:'CBE and major Egyptian bank operators require Arabic-language interfaces. Retrofitting RTL is 3x harder than building it in.'},
+    ]
+  },
+
+  'ibft': {
+    icon: '⛓️', name: 'Istanbul BFT Consensus Engine', layer: 'Layer 3 — Core Blockchain Protocol',
+    tagline: 'Deterministic 2-second finality with no forks. The non-negotiable core for CBE interbank settlement.',
+    overview: `<div class="section-title">Why Istanbul BFT</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8">IBFT 2.0 provides <strong>deterministic, immediate finality</strong> — once a block is committed, it cannot be reversed. This is a hard requirement for central bank settlement: probabilistic finality (PoW, standard PoS) means a transaction might technically still be reversible, which is unacceptable for interbank clearing.</p>
+      <div class="section-title">Consensus Mechanics</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8">IBFT uses a <strong>3-phase protocol</strong>: Pre-prepare (proposer broadcasts block) → Prepare (validators signal readiness) → Commit (2/3+ validators sign). Requires ≥ 2f+1 honest nodes where f = number of Byzantine faulty nodes tolerated.</p>
+      <div class="metric-grid" style="margin-top:16px">
+        <div class="metric-card"><div class="metric-val">2s</div><div class="metric-label">Block Time</div></div>
+        <div class="metric-card"><div class="metric-val">0</div><div class="metric-label">Forks Possible</div></div>
+        <div class="metric-card"><div class="metric-val">f+1</div><div class="metric-label">Min Honest Validators</div></div>
+        <div class="metric-card"><div class="metric-val">BFT</div><div class="metric-label">Fault Tolerance</div></div>
+      </div>`,
+    stack: `<div class="section-title">Protocol Implementation</div>
+      <div class="pill-row"><span class="pill pill-amber">Hyperledger Besu (Java)</span><span class="pill pill-amber">IBFT 2.0</span></div>
+      <div class="section-title">Validator Communication</div>
+      <div class="pill-row"><span class="pill pill-blue">libp2p</span><span class="pill pill-blue">RLPx Protocol</span><span class="pill pill-blue">devp2p</span></div>
+      <div class="section-title">Block Signing</div>
+      <div class="pill-row"><span class="pill pill-red">ECDSA (secp256k1)</span><span class="pill pill-red">HSM-backed keys</span></div>
+      <div class="section-title">Monitoring</div>
+      <div class="pill-row"><span class="pill pill-green">Prometheus metrics</span><span class="pill pill-green">Besu JSON-RPC</span></div>`,
+    connections: [
+      {dir:'←', target:'Transaction Pool', desc:'Mempool feeds ordered transactions to the block proposer'},
+      {dir:'→', target:'Block Producer', desc:'Produces sealed block after 2/3+ validator commit signatures'},
+      {dir:'→', target:'EVM State Machine', desc:'Committed block triggers EVM execution of all transactions'},
+      {dir:'→', target:'On-Chain State (Merkle-Patricia)', desc:'New state root written after EVM execution'},
+      {dir:'→', target:'Event Bus (Kafka)', desc:'BlockCommitted event emitted for downstream listeners'},
+      {dir:'←', target:'HSM Key Management', desc:'Validator signing keys stored in HSM, never in hot memory'},
+    ],
+    decisions: [
+      {title:'IBFT over Raft or Clique', why:'Raft has a single leader point of failure; Clique is PoA but lacks proper BFT guarantees. Only IBFT provides both BFT fault tolerance and deterministic finality.'},
+      {title:'Hyperledger Besu over Quorum/Geth fork', why:'Besu is enterprise-maintained, Java-based (auditable), has native IBFT 2.0, and is EVM-compatible with a large support ecosystem.'},
+      {title:'HSM for all validator keys', why:'Section 21 requires key ceremony documentation and hardware-backed signing for CBE-regulated nodes. Soft keys are a compliance blocker.'},
+    ]
+  },
+
+  'token-engine': {},
+
+  'egc-manager': {
+    icon: '🪙', name: 'EGC Token Manager', layer: 'Layer 4 — Token Engine',
+    tagline: 'Issues, tracks, and governs the Egypt Gold Coin (EGC) — permissioned ERC-20 with CBE reserve backing.',
+    overview: `<div class="section-title">What is EGC</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8">EGC (Egypt Gold Coin) is a <strong>permissioned, collateral-backed settlement token</strong>. Unlike public stablecoins, only CBE-approved participants can hold or transfer EGC. Each token is backed by verifiable collateral tracked by the VOC Calculator and enforced by the Section 21 Reserve module.</p>
+      <div class="section-title">Token Properties</div>
+      <div class="pill-row">
+        <span class="pill pill-purple">Permissioned transfer</span><span class="pill pill-purple">Collateral-backed</span>
+        <span class="pill pill-purple">ERC-20 interface</span><span class="pill pill-purple">Mintable/burnable</span>
+        <span class="pill pill-purple">Pausable (CBE emergency)</span>
+      </div>
+      <div class="metric-grid" style="margin-top:16px">
+        <div class="metric-card"><div class="metric-val">ERC-20</div><div class="metric-label">Interface Standard</div></div>
+        <div class="metric-card"><div class="metric-val">100%</div><div class="metric-label">Collateral Backed</div></div>
+        <div class="metric-card"><div class="metric-val">Solidity</div><div class="metric-label">Implementation</div></div>
+        <div class="metric-card"><div class="metric-val">CBE</div><div class="metric-label">Sole Minting Authority</div></div>
+      </div>`,
+    stack: `<div class="section-title">Smart Contract</div>
+      <div class="pill-row"><span class="pill pill-purple">Solidity 0.8.x</span><span class="pill pill-purple">OpenZeppelin base</span></div>
+      <div class="section-title">Tooling</div>
+      <div class="pill-row"><span class="pill pill-blue">Hardhat</span><span class="pill pill-blue">Ethers.js</span><span class="pill pill-blue">Slither (audit)</span></div>
+      <div class="section-title">Access Control</div>
+      <div class="pill-row"><span class="pill pill-red">Role-based (RBAC)</span><span class="pill pill-red">Multisig (Gnosis Safe fork)</span></div>`,
+    connections: [
+      {dir:'→', target:'VOC Calculator', desc:'Every mint call triggers VOC check — must have sufficient collateral'},
+      {dir:'→', target:'Section 21 Reserve', desc:'Minting blocked if reserve ratio would fall below Section 21 minimum'},
+      {dir:'→', target:'Issuance & Burn Controller', desc:'All mint/burn ops proxied through Controller with audit log'},
+      {dir:'←', target:'Block Producer / EVM', desc:'Token state lives on-chain; EVM executes transfer logic'},
+      {dir:'→', target:'Event Bus (Kafka)', desc:'TokenMinted / TokenBurned events emitted for compliance logging'},
+    ],
+    decisions: [
+      {title:'ERC-20 interface with permissioned transfer hooks', why:'ERC-20 gives tooling compatibility. Transfer hooks allow blocking non-approved wallets without breaking the interface.'},
+      {title:'CBE as sole minting authority', why:'CBE Section 21 mandates that token supply is directly controlled by the central bank. No bank can self-issue.'},
+      {title:'Multisig for any supply change', why:'Prevents a single compromised key from inflating or deflating supply. Follows HSM key ceremony requirements.'},
+    ]
+  },
+
+  'voc-calc': {
+    icon: '📐', name: 'VOC Calculator', layer: 'Layer 4 — Token Engine',
+    tagline: 'Real-time Value of Collateral engine — gates every EGC mint with a live collateral ratio check.',
+    overview: `<div class="section-title">What is VOC</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8">The <strong>Value of Collateral (VOC) Calculator</strong> continuously computes the aggregate market value of all assets pledged as backing for outstanding EGC supply. Before any mint is approved, the VOC must be at or above the Section 21 minimum ratio (typically 100%+).</p>
+      <div class="section-title">Collateral Asset Types</div>
+      <div class="pill-row">
+        <span class="pill pill-amber">Egyptian T-Bills</span><span class="pill pill-amber">CBE Bonds</span>
+        <span class="pill pill-amber">Foreign FX Reserves</span><span class="pill pill-amber">Gold Reserves</span>
+      </div>
+      <div class="section-title">Calculation Frequency</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8">VOC is recalculated every <strong>30 seconds</strong> using live market data feeds. On mint request, a fresh synchronous calculation is forced before approval.</p>`,
+    stack: `<div class="section-title">Compute</div>
+      <div class="pill-row"><span class="pill pill-blue">Python FastAPI</span><span class="pill pill-blue">NumPy / Pandas</span></div>
+      <div class="section-title">Data Feeds</div>
+      <div class="pill-row"><span class="pill pill-amber">CBE official rates API</span><span class="pill pill-amber">Bloomberg feed (backup)</span><span class="pill pill-amber">Reuters fallback</span></div>
+      <div class="section-title">Storage</div>
+      <div class="pill-row"><span class="pill pill-cyan">TimescaleDB (time-series)</span><span class="pill pill-cyan">Redis (hot cache)</span></div>`,
+    connections: [
+      {dir:'←', target:'EGC Token Manager', desc:'Called synchronously before every mint approval'},
+      {dir:'→', target:'Section 21 Reserve', desc:'VOC ratio fed to S21 module for compliance gating'},
+      {dir:'←', target:'CBE data feeds', desc:'Live collateral market prices ingested every 30s'},
+      {dir:'→', target:'Event Bus', desc:'VOCUpdated events for audit trail and alerting'},
+    ],
+    decisions: [
+      {title:'Synchronous check on mint path', why:'Async check would create a race condition — collateral could drop between check and execution. Synchronous adds latency but guarantees consistency.'},
+      {title:'Three-tier fallback for price feeds', why:'If CBE feed is down, Bloomberg takes over; if both fail, Reuters is last resort. Section 21 requires documented fallback for every data dependency.'},
+    ]
+  },
+
+  's21-reserve': {
+    icon: '🛡️', name: 'Section 21 Reserve Module', layer: 'Layer 4 — Token Engine',
+    tagline: 'CBE compliance enforcement — the hard gate that blocks any operation violating Section 21 reserve requirements.',
+    overview: `<div class="section-title">What is Section 21</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8"><strong>Section 21 of CBE Regulations</strong> defines the minimum reserve ratio, capital adequacy requirements, and operational resilience standards for CBE-regulated digital settlement infrastructure. The Reserve Module is the automated enforcement layer that ensures no system action can bypass these requirements.</p>
+      <div class="section-title">Enforced Constraints</div>
+      <div class="pill-row">
+        <span class="pill pill-red">Min 100% collateral ratio</span><span class="pill pill-red">Max 24h settlement window</span>
+        <span class="pill pill-red">Dual-approval for supply changes</span><span class="pill pill-red">7-year audit retention</span>
+        <span class="pill pill-red">&lt;10s RPO for DR</span>
+      </div>
+      <div class="s21"><div class="s21-title">Section 21 Touches 3 Layers</div>
+        Layer 4: Reserve ratio enforcement on every mint.<br>
+        Layer 5: Kafka 7-year retention for regulatory audit trail.<br>
+        Layer 6: HSM key ceremony + DR &lt;10s RPO requirement.
+      </div>`,
+    stack: `<div class="section-title">Service</div>
+      <div class="pill-row"><span class="pill pill-red">NestJS + TypeScript</span><span class="pill pill-red">Rule engine (custom DSL)</span></div>
+      <div class="section-title">Audit</div>
+      <div class="pill-row"><span class="pill pill-amber">PostgreSQL (compliance log)</span><span class="pill pill-amber">Kafka (immutable event stream)</span></div>`,
+    connections: [
+      {dir:'←', target:'VOC Calculator', desc:'Receives live collateral ratio to evaluate against minimums'},
+      {dir:'←', target:'EGC Token Manager', desc:'Mint and burn requests pass through S21 gate first'},
+      {dir:'→', target:'CBE Regulatory Gateway', desc:'Compliance reports generated on-demand or scheduled'},
+      {dir:'→', target:'Event Bus', desc:'ComplianceViolation events trigger immediate alerts'},
+    ],
+    decisions: [
+      {title:'Hard-coded minimums as code constants, not DB config', why:'DB-configurable limits could be changed by a compromised admin. Hard-coding in the binary means a change requires a deployment with full audit trail.'},
+    ]
+  },
+
+  'kafka': {
+    icon: '📡', name: 'Event Bus (Apache Kafka)', layer: 'Layer 5 — Data & Storage',
+    tagline: '7-year immutable event retention — the compliance backbone and real-time integration spine of Egypt Chain.',
+    overview: `<div class="section-title">Role in the Architecture</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8">Kafka serves two distinct roles: <strong>operational backbone</strong> (real-time event routing between services) and <strong>compliance archive</strong> (immutable 7-year log of all events required by Section 21). Every significant system action emits an event — from BlockCommitted to TokenMinted to ComplianceViolation.</p>
+      <div class="section-title">Core Topics</div>
+      <div class="pill-row">
+        <span class="pill pill-amber">block.committed</span><span class="pill pill-amber">tx.settled</span>
+        <span class="pill pill-amber">token.minted</span><span class="pill pill-amber">token.burned</span>
+        <span class="pill pill-red">compliance.violation</span><span class="pill pill-red">kyc.updated</span>
+        <span class="pill pill-cyan">voc.updated</span><span class="pill pill-cyan">node.health</span>
+      </div>
+      <div class="metric-grid" style="margin-top:16px">
+        <div class="metric-card"><div class="metric-val">7yr</div><div class="metric-label">Retention (S21)</div></div>
+        <div class="metric-card"><div class="metric-val">&lt;50ms</div><div class="metric-label">P99 Produce Latency</div></div>
+        <div class="metric-card"><div class="metric-val">3x</div><div class="metric-label">Replication Factor</div></div>
+        <div class="metric-card"><div class="metric-val">Immutable</div><div class="metric-label">Event Log</div></div>
+      </div>`,
+    stack: `<div class="section-title">Broker</div>
+      <div class="pill-row"><span class="pill pill-amber">Apache Kafka 3.x</span><span class="pill pill-amber">KRaft mode (no ZooKeeper)</span></div>
+      <div class="section-title">Schema Registry</div>
+      <div class="pill-row"><span class="pill pill-blue">Confluent Schema Registry</span><span class="pill pill-blue">Avro schemas</span></div>
+      <div class="section-title">Consumer Framework</div>
+      <div class="pill-row"><span class="pill pill-green">NestJS Kafka consumers</span><span class="pill pill-green">Python (Faust for stream processing)</span></div>`,
+    connections: [
+      {dir:'←', target:'Istanbul BFT Engine', desc:'BlockCommitted emitted after every consensus round'},
+      {dir:'←', target:'EGC Token Manager', desc:'Token lifecycle events emitted on every state change'},
+      {dir:'←', target:'Section 21 Reserve', desc:'Compliance events form part of immutable audit log'},
+      {dir:'→', target:'Observability Stack', desc:'Kafka consumer lag and throughput metrics fed to Prometheus'},
+      {dir:'→', target:'PostgreSQL', desc:'Event projections materialized into relational views for reporting'},
+    ],
+    decisions: [
+      {title:'7-year retention as Section 21 requirement', why:'CBE requires complete audit trail of all settlement events for 7 years. Kafka log compaction is disabled for compliance topics — all events retained.'},
+      {title:'KRaft mode (no ZooKeeper)', why:'ZooKeeper introduces a second consensus system to manage. KRaft moves metadata into Kafka itself — simpler ops, fewer failure modes.'},
+      {title:'Avro schemas over JSON', why:'Schema registry enforces backward/forward compatibility. Breaking schema changes are caught at deploy time, not at runtime.'},
+    ]
+  },
+
+  'postgres': {
+    icon: '🗄️', name: 'PostgreSQL + TimescaleDB', layer: 'Layer 5 — Data & Storage',
+    tagline: 'Off-chain relational store for KYC, reporting, PII, and time-series analytics. Never co-mingles with on-chain identity data.',
+    overview: `<div class="section-title">The Dual-Database Pattern</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8">This is the core architectural principle separating Egypt Chain from naive blockchain implementations. <strong>On-chain state</strong> (Merkle-Patricia Trie) holds cryptographic proofs of token balances and transaction history — immutable, auditable, no PII. <strong>Off-chain PostgreSQL</strong> holds KYC documents, user profiles, compliance reports, and time-series analytics — queryable, updateable, privacy-compliant.</p>
+      <div class="section-title">The Key Rule</div>
+      <div class="s21"><div class="s21-title">PII Never Goes On-Chain</div>
+        Wallet addresses on-chain are pseudonymous. The KYC link (wallet → identity) is stored only in PostgreSQL with encryption at rest. On-chain state can be publicly audited without exposing personal data.
+      </div>`,
+    stack: `<div class="section-title">Core Database</div>
+      <div class="pill-row"><span class="pill pill-blue">PostgreSQL 16</span><span class="pill pill-blue">pgvector</span><span class="pill pill-blue">pg_partman</span></div>
+      <div class="section-title">Time-Series Extension</div>
+      <div class="pill-row"><span class="pill pill-cyan">TimescaleDB</span><span class="pill pill-cyan">Continuous aggregates</span></div>
+      <div class="section-title">Migrations & ORM</div>
+      <div class="pill-row"><span class="pill pill-green">TypeORM (NestJS)</span><span class="pill pill-green">Alembic (Python)</span><span class="pill pill-green">Flyway</span></div>`,
+    connections: [
+      {dir:'←', target:'Event Bus (Kafka)', desc:'Events projected into read-optimized relational tables'},
+      {dir:'←', target:'KYC/AML Service', desc:'Identity records stored here after KYC approval'},
+      {dir:'→', target:'Web Portal', desc:'Reporting and analytics queries served from here'},
+      {dir:'←', target:'API Gateway', desc:'Write operations from NestJS services via TypeORM'},
+    ],
+    decisions: [
+      {title:'PII/KYC strictly off-chain', why:'On-chain data is permanent and public. GDPR-style right-to-erasure is impossible on-chain. All identity data must remain in erasable off-chain storage.'},
+      {title:'TimescaleDB for settlement time-series', why:'TimescaleDB compression gives 10-20x storage reduction for time-series data versus vanilla PostgreSQL, with transparent SQL interface.'},
+    ]
+  },
+
+  'merkle-trie': {
+    icon: '🌳', name: 'On-Chain State (Merkle-Patricia Trie)', layer: 'Layer 5 — Data & Storage',
+    tagline: 'Cryptographically verifiable, immutable state store. The ground truth for all token balances and transaction history.',
+    overview: `<div class="section-title">How it Works</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8">The Merkle-Patricia Trie is a <strong>cryptographic data structure</strong> where every node is hashed and every change produces a new root hash. The state root in each block header commits to the entire world state — balances, contract storage, nonces. Any tampering with historical state produces a provably wrong hash.</p>
+      <div class="section-title">What Lives Here</div>
+      <div class="pill-row">
+        <span class="pill pill-cyan">EGC token balances</span><span class="pill pill-cyan">Transaction receipts</span>
+        <span class="pill pill-cyan">Smart contract state</span><span class="pill pill-cyan">Block headers</span>
+        <span class="pill pill-cyan">Event logs</span>
+      </div>
+      <div class="section-title">What Does NOT Live Here</div>
+      <div class="pill-row">
+        <span class="pill pill-red">KYC / PII data</span><span class="pill pill-red">User profiles</span>
+        <span class="pill pill-red">IP addresses</span><span class="pill pill-red">Device identifiers</span>
+      </div>`,
+    stack: `<div class="section-title">Implementation</div>
+      <div class="pill-row"><span class="pill pill-amber">Hyperledger Besu (Java)</span><span class="pill pill-amber">RocksDB (state storage)</span></div>
+      <div class="section-title">Cryptography</div>
+      <div class="pill-row"><span class="pill pill-red">Keccak-256 hashing</span><span class="pill pill-red">ECDSA (secp256k1)</span></div>`,
+    connections: [
+      {dir:'←', target:'EVM State Machine', desc:'EVM writes new state after executing each transaction'},
+      {dir:'←', target:'Istanbul BFT Engine', desc:'Committed block triggers state root update'},
+      {dir:'→', target:'Block Producer', desc:'State root included in every block header'},
+    ],
+    decisions: [
+      {title:'RocksDB under Besu for state', why:'LevelDB has known corruption risks under high write throughput. RocksDB is more robust for high-volume settlement workloads.'},
+    ]
+  },
+
+  'hsm': {
+    icon: '🔑', name: 'HSM Key Management', layer: 'Layer 6 — Infrastructure & Resilience',
+    tagline: 'FIPS 140-2 Level 3 Hardware Security Modules — the physical root of trust for all validator and administrative signing.',
+    overview: `<div class="section-title">Why HSM</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8"><strong>Section 21 mandates HSM-backed key ceremonies</strong> for all CBE-regulated node operators. An HSM is a tamper-resistant hardware device that generates, stores, and uses cryptographic keys without ever exposing the raw key material to software. Even a fully compromised OS cannot extract keys from a properly configured HSM.</p>
+      <div class="section-title">Keys Managed</div>
+      <div class="pill-row">
+        <span class="pill pill-red">Validator signing keys</span><span class="pill pill-red">Block sealing keys</span>
+        <span class="pill pill-red">EGC mint/burn multisig keys</span><span class="pill pill-red">TLS certificate keys</span>
+        <span class="pill pill-red">JWT signing keys</span>
+      </div>
+      <div class="section-title">Key Ceremony Requirements</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8">Every key generation must be witnessed by at least <strong>2 CBE-approved officers</strong>, documented with video evidence, and the ceremony report filed within 48 hours. Key rotation follows the same ceremony protocol.</p>`,
+    stack: `<div class="section-title">Hardware</div>
+      <div class="pill-row"><span class="pill pill-red">Thales Luna HSM (primary)</span><span class="pill pill-red">AWS CloudHSM (backup)</span></div>
+      <div class="section-title">Interface</div>
+      <div class="pill-row"><span class="pill pill-blue">PKCS#11 API</span><span class="pill pill-blue">HashiCorp Vault (HSM-backed)</span></div>`,
+    connections: [
+      {dir:'→', target:'Istanbul BFT Engine', desc:'Validator signing keys accessed via PKCS#11 for block sealing'},
+      {dir:'→', target:'Auth & Identity', desc:'JWT signing keys stored and used via HSM — never in app memory'},
+      {dir:'→', target:'EGC Token Manager', desc:'Multisig keys for mint/burn ops reside in HSM'},
+      {dir:'→', target:'DR Failover Cluster', desc:'HSM replication to secondary site is part of DR protocol'},
+    ],
+    decisions: [
+      {title:'Dual-HSM setup (Thales + CloudHSM)', why:'Physical HSM is primary for performance. CloudHSM provides DR capability with automatic failover. Section 21 requires geographic redundancy for key material.'},
+      {title:'HashiCorp Vault as HSM frontend', why:'Vault provides a unified secrets API over the HSM PKCS#11 interface, enabling audit logging of every key usage without storing keys in Vault itself.'},
+    ]
+  },
+
+  'dr': {
+    icon: '🔁', name: 'DR Failover Cluster', layer: 'Layer 6 — Infrastructure & Resilience',
+    tagline: 'Active-passive disaster recovery with <10 second RPO. Section 21 hard requirement for CBE interbank settlement.',
+    overview: `<div class="section-title">DR Architecture</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8">Egypt Chain runs an <strong>active-passive DR setup</strong> across two geographically separated data centers. The passive site receives continuous replication and can assume primary role within 10 seconds of a detected failure. This is not a cold standby — all services are running in a hot-standby state.</p>
+      <div class="section-title">RPO / RTO Targets</div>
+      <div class="metric-grid" style="margin-top:16px">
+        <div class="metric-card"><div class="metric-val">&lt;10s</div><div class="metric-label">RPO (Data Loss)</div></div>
+        <div class="metric-card"><div class="metric-val">&lt;30s</div><div class="metric-label">RTO (Recovery Time)</div></div>
+        <div class="metric-card"><div class="metric-val">2</div><div class="metric-label">Geographic Sites</div></div>
+        <div class="metric-card"><div class="metric-val">Hot</div><div class="metric-label">Standby Mode</div></div>
+      </div>
+      <div class="s21" style="margin-top:16px"><div class="s21-title">Section 21 Requirement</div>
+        Section 21 mandates documented RPO ≤ 10 seconds for interbank settlement infrastructure. Failure to maintain this SLA triggers regulatory reporting obligations within 2 hours.
+      </div>`,
+    stack: `<div class="section-title">Orchestration</div>
+      <div class="pill-row"><span class="pill pill-blue">Kubernetes (active/passive namespaces)</span></div>
+      <div class="section-title">Replication</div>
+      <div class="pill-row"><span class="pill pill-amber">PostgreSQL streaming replication</span><span class="pill pill-amber">Kafka MirrorMaker 2</span><span class="pill pill-amber">Besu node sync</span></div>
+      <div class="section-title">Failover Automation</div>
+      <div class="pill-row"><span class="pill pill-green">Patroni (Postgres HA)</span><span class="pill pill-green">HAProxy (traffic switch)</span></div>`,
+    connections: [
+      {dir:'←', target:'HSM Key Management', desc:'HSM keys replicated to secondary site HSM via key replication protocol'},
+      {dir:'←', target:'PostgreSQL / TimescaleDB', desc:'Streaming replication to passive site with sub-second lag'},
+      {dir:'←', target:'Event Bus (Kafka)', desc:'MirrorMaker 2 replicates all topics to DR Kafka cluster'},
+      {dir:'→', target:'Observability Stack', desc:'DR lag metrics monitored; alert fires if replication lag >5s'},
+    ],
+    decisions: [
+      {title:'Hot standby over cold DR', why:'Cold DR cannot meet <30s RTO. All services must be pre-initialized to achieve sub-30s failover. The extra cost is non-negotiable for CBE certification.'},
+    ]
+  },
+
+  'observability': {
+    icon: '📊', name: 'Observability Stack', layer: 'Layer 6 — Infrastructure & Resilience',
+    tagline: 'Full-stack observability: metrics, logs, traces, and alerting across all 6 architecture layers.',
+    overview: `<div class="section-title">Coverage</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8">Every component emits metrics, logs, and traces. The observability stack aggregates these into unified dashboards. On-call engineers see a single pane of glass — no need to jump between tools to diagnose an incident.</p>
+      <div class="section-title">Signal Types</div>
+      <div class="pill-row">
+        <span class="pill pill-green">Metrics (Prometheus)</span><span class="pill pill-cyan">Logs (Loki)</span>
+        <span class="pill pill-purple">Traces (Jaeger / OpenTelemetry)</span><span class="pill pill-amber">Dashboards (Grafana)</span>
+        <span class="pill pill-red">Errors (Sentry)</span>
+      </div>`,
+    stack: `<div class="section-title">Metrics</div>
+      <div class="pill-row"><span class="pill pill-amber">Prometheus</span><span class="pill pill-amber">Grafana</span><span class="pill pill-amber">AlertManager</span></div>
+      <div class="section-title">Logging</div>
+      <div class="pill-row"><span class="pill pill-cyan">Loki</span><span class="pill pill-cyan">Promtail</span></div>
+      <div class="section-title">Tracing</div>
+      <div class="pill-row"><span class="pill pill-purple">Jaeger</span><span class="pill pill-purple">OpenTelemetry SDK</span></div>
+      <div class="section-title">Error Tracking</div>
+      <div class="pill-row"><span class="pill pill-red">Sentry</span></div>`,
+    connections: [
+      {dir:'←', target:'All services', desc:'OTel SDK instrumented in NestJS, Python, and Besu services'},
+      {dir:'←', target:'Event Bus (Kafka)', desc:'Kafka consumer lag and throughput metrics scraped by Prometheus'},
+      {dir:'←', target:'DR Failover Cluster', desc:'DR replication lag monitored with alerts at 5s threshold'},
+      {dir:'→', target:'PagerDuty / Alerting', desc:'AlertManager routes critical alerts to on-call engineers'},
+    ],
+    decisions: [
+      {title:'Loki over ELK for logs', why:'Loki stores only log metadata (labels) and raw log lines — no indexing. 10x cheaper storage than Elasticsearch for the same log volume, with Grafana integration.'},
+    ]
+  },
+
+  'api-gateway': {
+    icon: '🔀', name: 'API Gateway', layer: 'Layer 2 — API Gateway & Orchestration',
+    tagline: 'Single ingress point — Kong + Nginx — for all client requests to Egypt Chain services.',
+    overview: `<div class="section-title">Role</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8">The API Gateway is the <strong>sole ingress point</strong> for all external traffic. No service is directly exposed. Kong handles: authentication pre-check, rate limiting, request routing, TLS termination, and audit logging of every inbound request.</p>
+      <div class="metric-grid" style="margin-top:16px">
+        <div class="metric-card"><div class="metric-val">mTLS</div><div class="metric-label">Bank Connections</div></div>
+        <div class="metric-card"><div class="metric-val">&lt;5ms</div><div class="metric-label">Gateway Overhead</div></div>
+        <div class="metric-card"><div class="metric-val">100%</div><div class="metric-label">Request Logging</div></div>
+        <div class="metric-card"><div class="metric-val">WAF</div><div class="metric-label">Web App Firewall</div></div>
+      </div>`,
+    stack: `<div class="section-title">Gateway</div>
+      <div class="pill-row"><span class="pill pill-green">Kong Gateway</span><span class="pill pill-green">Nginx</span></div>
+      <div class="section-title">Plugins</div>
+      <div class="pill-row"><span class="pill pill-blue">JWT validation</span><span class="pill pill-blue">mTLS termination</span><span class="pill pill-blue">Rate limiting</span><span class="pill pill-blue">Request ID injection</span></div>`,
+    connections: [
+      {dir:'←', target:'Web Portal', desc:'All portal API calls'},
+      {dir:'←', target:'Bank Integration API', desc:'Bank-to-chain REST/gRPC calls via mTLS'},
+      {dir:'→', target:'Auth & Identity', desc:'JWT validation pre-checked before routing'},
+      {dir:'→', target:'Transaction Router', desc:'Settlement requests forwarded to priority queue'},
+    ],
+    decisions: [
+      {title:'Kong over custom gateway', why:'Kong has battle-tested plugins for mTLS, rate limiting, and request tracing. Building a custom gateway introduces security surface area without benefit.'},
+    ]
+  },
+
+  'auth-service': {
+    icon: '🔐', name: 'Auth & Identity Service', layer: 'Layer 2 — API Gateway & Orchestration',
+    tagline: 'JWT issuance and validation with HSM-backed signing. Role-based access control for 3 user tiers.',
+    overview: `<div class="section-title">Auth Model</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8">Short-lived JWTs (15 min) with refresh tokens (7 days). JWT signing keys live in HSM — never in application memory. Three role tiers: <strong>Bank Operator</strong> (transact only), <strong>CBE Auditor</strong> (read-only compliance), <strong>System Admin</strong> (key rotation, node management).</p>`,
+    stack: `<div class="section-title">Framework</div>
+      <div class="pill-row"><span class="pill pill-blue">NestJS + Passport.js</span><span class="pill pill-blue">JWT (RS256)</span></div>
+      <div class="section-title">HSM Integration</div>
+      <div class="pill-row"><span class="pill pill-red">HashiCorp Vault</span><span class="pill pill-red">PKCS#11</span></div>
+      <div class="section-title">MFA</div>
+      <div class="pill-row"><span class="pill pill-amber">TOTP (Authenticator apps)</span><span class="pill pill-amber">Hardware keys (FIDO2)</span></div>`,
+    connections: [
+      {dir:'←', target:'API Gateway', desc:'Every request pre-validated at gateway level'},
+      {dir:'←', target:'Web Portal', desc:'Login, token refresh, role-based route guards'},
+      {dir:'→', target:'HSM Key Management', desc:'JWT signing and verification keys fetched via Vault/PKCS#11'},
+    ],
+    decisions: [
+      {title:'RS256 (asymmetric) over HS256', why:'Asymmetric signing allows public key distribution to services without sharing the secret. Verifying services never need the private key.'},
+    ]
+  },
+
+  'tx-router': {
+    icon: '🧭', name: 'Transaction Router', layer: 'Layer 2 — API Gateway & Orchestration',
+    tagline: 'Priority-aware routing for settlement transactions — ensures CBE-priority transactions are never delayed by bulk operations.',
+    overview: `<div class="section-title">Priority Queues</div>
+      <div class="pill-row">
+        <span class="pill pill-red">P1 — CBE interbank settlement</span>
+        <span class="pill pill-amber">P2 — Bank-to-bank transfer</span>
+        <span class="pill pill-blue">P3 — Standard transactions</span>
+        <span class="pill pill-green">P4 — Bulk batch operations</span>
+      </div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8;margin-top:10px">P1 transactions bypass all queuing and are forwarded directly to the Transaction Pool with priority flag. P4 bulk operations are rate-limited to prevent starvation of real-time traffic.</p>`,
+    stack: `<div class="section-title">Queue</div>
+      <div class="pill-row"><span class="pill pill-cyan">Redis Sorted Sets (priority)</span><span class="pill pill-cyan">BullMQ</span></div>
+      <div class="section-title">Load Balancing</div>
+      <div class="pill-row"><span class="pill pill-green">Round-robin across Besu nodes</span><span class="pill pill-green">Health-check aware</span></div>`,
+    connections: [
+      {dir:'←', target:'API Gateway', desc:'Routed requests from gateway'},
+      {dir:'→', target:'Transaction Pool (Mempool)', desc:'Prioritized transactions submitted to Besu mempool'},
+      {dir:'→', target:'Observability', desc:'Queue depth and P99 routing latency exposed as metrics'},
+    ],
+    decisions: [
+      {title:'Priority queuing for CBE transactions', why:'Without priority lanes, a bulk batch from one bank could delay time-sensitive interbank settlement. Section 21 settlement windows are hard deadlines.'},
+    ]
+  },
+
+  'rate-limiter': {
+    icon: '⚡', name: 'Rate Limiter & Circuit Breaker', layer: 'Layer 2 — API Gateway & Orchestration',
+    tagline: 'Sliding window rate limiting + circuit breaker to protect blockchain nodes from overload.',
+    overview: `<div class="section-title">Mechanisms</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8"><strong>Rate Limiter:</strong> Per-tenant sliding window limits (1000 req/min for banks, 100 req/min for auditors). Burst allowance of 2x for 10-second windows.<br><br><strong>Circuit Breaker:</strong> If a downstream service (Besu node, KYC service) returns >5% errors in 30s, traffic is stopped and rerouted to healthy nodes. Prevents cascade failures.</p>`,
+    stack: `<div class="section-title">Rate Limiting</div>
+      <div class="pill-row"><span class="pill pill-amber">Redis (sliding window counters)</span><span class="pill pill-amber">Kong rate-limit plugin</span></div>
+      <div class="section-title">Circuit Breaker</div>
+      <div class="pill-row"><span class="pill pill-red">Resilience4j (Java/Besu)</span><span class="pill pill-red">NestJS Terminus (health checks)</span></div>`,
+    connections: [
+      {dir:'←', target:'API Gateway', desc:'Gateway applies rate limits before routing'},
+      {dir:'→', target:'Besu / Blockchain nodes', desc:'Circuit breaker protects node pool from overload'},
+    ],
+    decisions: []
+  },
+
+  'mempool': {
+    icon: '📥', name: 'Transaction Pool (Mempool)', layer: 'Layer 3 — Core Blockchain Protocol',
+    tagline: 'Ordered queue of pending transactions awaiting inclusion in the next block.',
+    overview: `<div class="section-title">How Mempool Works in IBFT</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8">In IBFT, the current block proposer selects transactions from the mempool to form the next block. Transactions are ordered by: priority flag (CBE > bank > standard), then gas price (fee), then arrival time. The mempool is local to each node but synchronized across the validator set via gossip.</p>
+      <div class="metric-grid" style="margin-top:16px">
+        <div class="metric-card"><div class="metric-val">5000</div><div class="metric-label">Max Pool Size (txs)</div></div>
+        <div class="metric-card"><div class="metric-val">2s</div><div class="metric-label">Block inclusion time</div></div>
+      </div>`,
+    stack: `<div class="section-title">Implementation</div>
+      <div class="pill-row"><span class="pill pill-amber">Besu Transaction Pool</span><span class="pill pill-amber">libp2p gossip</span></div>`,
+    connections: [
+      {dir:'←', target:'Transaction Router', desc:'Prioritized transactions submitted here'},
+      {dir:'→', target:'Istanbul BFT Engine', desc:'Block proposer draws from pool to form candidate block'},
+    ],
+    decisions: []
+  },
+
+  'block-producer': {
+    icon: '📦', name: 'Block Producer', layer: 'Layer 3 — Core Blockchain Protocol',
+    tagline: 'Rotating proposer that assembles, signs, and broadcasts candidate blocks to the validator set.',
+    overview: `<div class="section-title">Proposer Rotation</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8">IBFT uses a <strong>round-robin proposer selection</strong> — each validator takes turns proposing blocks. If a proposer fails to produce a block within the block period (2s), validators time out and elect the next validator as proposer. This eliminates any single point of failure in block production.</p>`,
+    stack: `<div class="section-title">Implementation</div>
+      <div class="pill-row"><span class="pill pill-green">Hyperledger Besu</span><span class="pill pill-green">IBFT 2.0 proposer logic</span></div>
+      <div class="section-title">Block Signing</div>
+      <div class="pill-row"><span class="pill pill-red">ECDSA via HSM</span></div>`,
+    connections: [
+      {dir:'←', target:'Transaction Pool', desc:'Draws transactions to fill block'},
+      {dir:'←', target:'Istanbul BFT Engine', desc:'Proposer designated by IBFT round-robin'},
+      {dir:'→', target:'EVM State Machine', desc:'Candidate block sent to EVM for execution'},
+      {dir:'←', target:'HSM Key Management', desc:'Block header signed with validator key from HSM'},
+    ],
+    decisions: []
+  },
+
+  'evm': {
+    icon: '⚙️', name: 'EVM State Machine', layer: 'Layer 3 — Core Blockchain Protocol',
+    tagline: 'Hyperledger Besu EVM — executes smart contracts and produces new world state after each block.',
+    overview: `<div class="section-title">EVM in Permissioned Context</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8">Egypt Chain uses a <strong>permissioned EVM</strong> — the same Ethereum Virtual Machine but with contract deployment restricted to CBE-approved addresses. This preserves full Solidity/tooling compatibility while preventing unauthorized contract deployment on the network.</p>
+      <div class="pill-row" style="margin-top:10px">
+        <span class="pill pill-green">Solidity compatible</span><span class="pill pill-green">Full opcode support</span>
+        <span class="pill pill-red">Restricted deployment</span><span class="pill pill-amber">Gas metered (internal)</span>
+      </div>`,
+    stack: `<div class="section-title">Runtime</div>
+      <div class="pill-row"><span class="pill pill-amber">Hyperledger Besu EVM (Java)</span></div>
+      <div class="section-title">Contract Tools</div>
+      <div class="pill-row"><span class="pill pill-blue">Solidity 0.8.x</span><span class="pill pill-blue">Hardhat</span><span class="pill pill-blue">Ethers.js</span></div>`,
+    connections: [
+      {dir:'←', target:'Block Producer', desc:'Receives candidate block for execution'},
+      {dir:'→', target:'On-Chain State', desc:'Writes new world state root after execution'},
+      {dir:'→', target:'Event Bus', desc:'EVM logs (events) emitted to Kafka for downstream processing'},
+    ],
+    decisions: [
+      {title:'Permissioned deployment whitelist', why:'Open contract deployment would allow any participant to deploy malicious contracts. CBE certification requires all on-chain logic to be pre-audited.'},
+    ]
+  },
+
+  'issuance': {
+    icon: '🔄', name: 'Issuance & Burn Controller', layer: 'Layer 4 — Token Engine',
+    tagline: 'Proxy controller for all mint and burn operations — enforces multisig, audit trail, and Section 21 gating.',
+    overview: `<div class="section-title">Why a Separate Controller</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8">The Controller acts as a mandatory proxy between external callers and the EGC token contract. <strong>No direct mint/burn calls are possible</strong> — all supply changes flow through the Controller, which enforces: multisig approval, VOC check, Section 21 gate, and writes an immutable audit record before executing.</p>
+      <div class="section-title">Mint Flow</div>
+      <div class="pill-row">
+        <span class="pill pill-blue">1. Request</span><span class="pill pill-amber">2. Multisig</span>
+        <span class="pill pill-cyan">3. VOC check</span><span class="pill pill-red">4. S21 gate</span>
+        <span class="pill pill-green">5. Execute mint</span><span class="pill pill-purple">6. Audit log</span>
+      </div>`,
+    stack: `<div class="section-title">Smart Contract</div>
+      <div class="pill-row"><span class="pill pill-purple">Solidity (proxy pattern)</span><span class="pill pill-purple">Gnosis Safe multisig</span></div>`,
+    connections: [
+      {dir:'←', target:'CBE Regulatory Gateway', desc:'Only CBE-authorized callers can initiate mint/burn'},
+      {dir:'→', target:'VOC Calculator', desc:'Synchronous VOC check before any mint'},
+      {dir:'→', target:'Section 21 Reserve', desc:'S21 gate must pass before execution'},
+      {dir:'→', target:'EGC Token Manager', desc:'Calls mint/burn on the EGC contract after all gates pass'},
+      {dir:'→', target:'Event Bus', desc:'IssuanceExecuted audit event emitted'},
+    ],
+    decisions: []
+  },
+
+  'minio': {
+    icon: '📂', name: 'Object Storage (MinIO / S3)', layer: 'Layer 5 — Data & Storage',
+    tagline: 'S3-compatible object store for KYC documents, audit reports, smart contract bytecode, and compliance exports.',
+    overview: `<div class="section-title">What is Stored Here</div>
+      <div class="pill-row">
+        <span class="pill pill-amber">KYC document scans</span><span class="pill pill-amber">Audit PDF reports</span>
+        <span class="pill pill-amber">Smart contract bytecode</span><span class="pill pill-amber">CBE compliance exports</span>
+        <span class="pill pill-amber">Section 21 ceremony records</span>
+      </div>
+      <div class="section-title">Encryption</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8">All objects encrypted at rest using AES-256. KYC documents have an additional application-layer encryption using tenant-specific keys managed by HashiCorp Vault.</p>`,
+    stack: `<div class="section-title">Storage</div>
+      <div class="pill-row"><span class="pill pill-blue">MinIO (on-premise)</span><span class="pill pill-blue">AWS S3 (cloud/DR)</span></div>
+      <div class="section-title">Access</div>
+      <div class="pill-row"><span class="pill pill-green">S3-compatible API</span><span class="pill pill-green">Pre-signed URLs (time-limited)</span></div>`,
+    connections: [
+      {dir:'←', target:'KYC/AML Service', desc:'KYC documents uploaded here after processing'},
+      {dir:'←', target:'Section 21 Reserve', desc:'Compliance reports archived here'},
+      {dir:'→', target:'Web Portal', desc:'Documents served via pre-signed URLs (never direct bucket access)'},
+    ],
+    decisions: [
+      {title:'Pre-signed URLs over direct bucket access', why:'Direct bucket access from the browser exposes credentials. Pre-signed URLs are time-limited (5 min) and scoped to one object — no credentials needed client-side.'},
+    ]
+  },
+
+  'pgvector': {
+    icon: '🔍', name: 'pgvector + OpenSearch', layer: 'Layer 5 — Data & Storage',
+    tagline: 'Semantic vector search (pgvector) + full-text search (OpenSearch) over blockchain events and compliance documents.',
+    overview: `<div class="section-title">Use Cases</div>
+      <div class="pill-row">
+        <span class="pill pill-purple">Semantic similarity search on compliance docs</span>
+        <span class="pill pill-blue">Full-text search of transaction memos</span>
+        <span class="pill pill-cyan">AML pattern matching via embeddings</span>
+        <span class="pill pill-amber">CBE audit report discovery</span>
+      </div>`,
+    stack: `<div class="section-title">Vector Search</div>
+      <div class="pill-row"><span class="pill pill-purple">pgvector (PostgreSQL extension)</span><span class="pill pill-purple">OpenAI Ada-002 embeddings</span></div>
+      <div class="section-title">Full-Text Search</div>
+      <div class="pill-row"><span class="pill pill-blue">OpenSearch 2.x</span><span class="pill pill-blue">Arabic analyzer (Lucene)</span></div>`,
+    connections: [
+      {dir:'←', target:'PostgreSQL', desc:'pgvector runs as a PostgreSQL extension — same DB instance'},
+      {dir:'←', target:'Event Bus (Kafka)', desc:'Events indexed into OpenSearch via Kafka Connect'},
+      {dir:'→', target:'Web Portal', desc:'Powers search UI for compliance officers'},
+    ],
+    decisions: []
+  },
+
+  'kyc-aml': {
+    icon: '🪪', name: 'KYC / AML Service', layer: 'Layer 6 — Infrastructure & Resilience',
+    tagline: 'CBE-compliant identity verification and anti-money-laundering screening for all Egypt Chain participants.',
+    overview: `<div class="section-title">What it Does</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8">Every bank node operator and institutional participant must pass KYC before receiving a wallet address on Egypt Chain. The AML engine screens all transactions against sanctions lists and behavioral patterns. <strong>No address can transact without a linked verified KYC record in the off-chain PostgreSQL store.</strong></p>
+      <div class="section-title">Screening Sources</div>
+      <div class="pill-row">
+        <span class="pill pill-red">UN Sanctions List</span><span class="pill pill-red">OFAC SDN List</span>
+        <span class="pill pill-red">CBE Watchlist</span><span class="pill pill-amber">PEP Database</span>
+      </div>`,
+    stack: `<div class="section-title">Service</div>
+      <div class="pill-row"><span class="pill pill-blue">NestJS microservice</span><span class="pill pill-blue">Python ML model (AML scoring)</span></div>
+      <div class="section-title">Storage</div>
+      <div class="pill-row"><span class="pill pill-cyan">PostgreSQL (KYC records)</span><span class="pill pill-cyan">MinIO (KYC documents)</span></div>`,
+    connections: [
+      {dir:'←', target:'Bank Integration API', desc:'New bank participants trigger KYC workflow'},
+      {dir:'→', target:'PostgreSQL', desc:'KYC records and AML scores stored here'},
+      {dir:'→', target:'MinIO', desc:'KYC document scans stored encrypted'},
+      {dir:'→', target:'Event Bus', desc:'KYCApproved / AMLAlert events emitted'},
+    ],
+    decisions: [
+      {title:'KYC-wallet link off-chain only', why:'Pseudonymity of blockchain addresses is preserved on-chain. The KYC-to-address mapping is held only in encrypted PostgreSQL — GDPR-erasable without touching the blockchain.'},
+    ]
+  },
+
+  'contract-registry': {
+    icon: '📋', name: 'Smart Contract Registry', layer: 'Layer 6 — Infrastructure & Resilience',
+    tagline: 'Version-controlled registry of all deployed smart contracts with audit trails and CBE approval records.',
+    overview: `<div class="section-title">Why a Registry</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8">In a permissioned blockchain, every deployed contract must be pre-audited and CBE-approved. The Smart Contract Registry tracks: contract address, bytecode hash, ABI, deployment block, deployment authority, audit report reference, and version history. <strong>No contract runs on Egypt Chain without a Registry entry.</strong></p>`,
+    stack: `<div class="section-title">Storage</div>
+      <div class="pill-row"><span class="pill pill-blue">PostgreSQL (metadata)</span><span class="pill pill-blue">MinIO (bytecode + audit reports)</span></div>
+      <div class="section-title">Interface</div>
+      <div class="pill-row"><span class="pill pill-green">NestJS REST API</span><span class="pill pill-green">Admin portal integration</span></div>`,
+    connections: [
+      {dir:'←', target:'EVM State Machine', desc:'New deployments trigger Registry entry creation'},
+      {dir:'→', target:'Observability Stack', desc:'Contract interaction metrics linked to Registry entries'},
+      {dir:'→', target:'CBE Regulatory Gateway', desc:'Registry exports for CBE audit on demand'},
+    ],
+    decisions: []
+  },
+
+  'mobile-sdk': {
+    icon: '📱', name: 'Mobile SDK', layer: 'Layer 1 — Client & Access',
+    tagline: 'Native SDK for bank mobile apps to integrate Egypt Chain settlement capabilities.',
+    overview: `<div class="section-title">Target Consumers</div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8">The Mobile SDK is consumed by Egyptian banks building mobile banking apps. It abstracts the blockchain complexity — banks call simple methods like <code>initiateSettlement()</code> and the SDK handles transaction construction, signing, submission, and status polling.</p>`,
+    stack: `<div class="section-title">Frameworks</div>
+      <div class="pill-row"><span class="pill pill-blue">React Native</span><span class="pill pill-blue">Flutter (alternate)</span></div>
+      <div class="section-title">Crypto</div>
+      <div class="pill-row"><span class="pill pill-red">Secure Enclave (iOS/Android)</span><span class="pill pill-red">biometric key unlock</span></div>`,
+    connections: [
+      {dir:'→', target:'API Gateway', desc:'All SDK calls via HTTPS to Kong gateway'},
+      {dir:'→', target:'Auth & Identity', desc:'Biometric-unlocked keys used for JWT auth'},
+    ],
+    decisions: []
+  },
+
+  'bank-api': {
+    icon: '🏦', name: 'Bank Integration API', layer: 'Layer 1 — Client & Access',
+    tagline: 'Standardized ISO 20022 + gRPC interface for Egyptian bank core banking systems to connect to Egypt Chain.',
+    overview: `<div class="section-title">Protocol Support</div>
+      <div class="pill-row">
+        <span class="pill pill-amber">ISO 20022 (SWIFT-compatible)</span><span class="pill pill-amber">gRPC (high-throughput)</span>
+        <span class="pill pill-amber">REST (legacy bank systems)</span><span class="pill pill-amber">FIX protocol (trading banks)</span>
+      </div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8;margin-top:10px">All connections use <strong>mutual TLS (mTLS)</strong> with CBE-issued client certificates. Banks cannot connect without a certificate signed by the Egypt Chain PKI.</p>`,
+    stack: `<div class="section-title">API Layer</div>
+      <div class="pill-row"><span class="pill pill-green">NestJS + gRPC (Protocol Buffers)</span></div>
+      <div class="section-title">Security</div>
+      <div class="pill-row"><span class="pill pill-red">mTLS (CBE-issued certs)</span><span class="pill pill-red">IP allowlist per bank</span></div>`,
+    connections: [
+      {dir:'→', target:'API Gateway', desc:'All bank requests routed through Kong'},
+      {dir:'→', target:'KYC/AML Service', desc:'New bank connections trigger KYC workflow'},
+    ],
+    decisions: [
+      {title:'ISO 20022 as primary protocol', why:'ISO 20022 is the CBE-mandated standard for interbank messaging in Egypt. Banks already have ISO 20022 infrastructure — native support eliminates translation layers.'},
+    ]
+  },
+
+  'cbe-gateway': {
+    icon: '🏛️', name: 'CBE Regulatory Gateway', layer: 'Layer 1 — Client & Access',
+    tagline: 'Dedicated CBE interface for regulatory reporting, Section 21 submissions, and emergency system controls.',
+    overview: `<div class="section-title">CBE Access Rights</div>
+      <div class="pill-row">
+        <span class="pill pill-red">Emergency pause (whole network)</span>
+        <span class="pill pill-red">Validator set changes</span>
+        <span class="pill pill-amber">Compliance report pull</span>
+        <span class="pill pill-amber">Token supply audit</span>
+        <span class="pill pill-green">Read-only transaction history</span>
+      </div>
+      <p style="font-size:13px;line-height:1.7;color:#94a3b8;margin-top:10px">CBE has the highest privilege tier. The emergency pause capability allows CBE to halt all settlement activity within 5 seconds — required for regulatory compliance under crisis scenarios.</p>`,
+    stack: `<div class="section-title">Protocol</div>
+      <div class="pill-row"><span class="pill pill-red">mTLS (CBE-specific certificate)</span><span class="pill pill-red">OAuth 2.0 (client credentials)</span></div>
+      <div class="section-title">Reporting</div>
+      <div class="pill-row"><span class="pill pill-amber">XBRL export</span><span class="pill pill-amber">PDF/CSV compliance reports</span></div>`,
+    connections: [
+      {dir:'→', target:'Section 21 Reserve Module', desc:'Section 21 compliance reports pulled on demand'},
+      {dir:'→', target:'Issuance & Burn Controller', desc:'CBE can initiate emergency mint/burn via this gateway'},
+      {dir:'→', target:'API Gateway', desc:'CBE requests enter through dedicated Kong route'},
+    ],
+    decisions: [
+      {title:'Dedicated route for CBE, not shared with banks', why:'CBE has higher privilege than any bank. Sharing routes risks accidental privilege escalation bugs. Dedicated route with its own auth chain makes privilege explicit.'},
+    ]
+  },
+};
+
+// ─── COMPONENT SELECT ─────────────────────────────────────────────────────────
+let selectedId = null;
+function select(id) {
+  // deselect previous
+  document.querySelectorAll('.comp').forEach(c => c.classList.remove('selected'));
+  if (!COMPONENTS[id] || (!COMPONENTS[id].name)) return;
+  // find and select the clicked comp
+  event.currentTarget.classList.add('selected');
+  selectedId = id;
+  const d = COMPONENTS[id];
+  document.getElementById('detail-empty').style.display = 'none';
+  const content = document.getElementById('detail-content');
+  content.classList.add('visible');
+  document.getElementById('d-icon').textContent = d.icon;
+  document.getElementById('d-name').textContent = d.name;
+  document.getElementById('d-layer').textContent = d.layer;
+  document.getElementById('d-tagline').textContent = d.tagline;
+
+  // populate panes
+  document.getElementById('pane-overview').innerHTML = d.overview || '<p style="color:var(--muted);font-size:13px">No overview available.</p>';
+
+  document.getElementById('pane-stack').innerHTML = d.stack || '<p style="color:var(--muted);font-size:13px">No stack details.</p>';
+
+  let connHtml = '';
+  if (d.connections && d.connections.length) {
+    d.connections.forEach(c => {
+      connHtml += `<div class="conn-item"><div class="conn-dir">${c.dir === '→' ? '⬆️' : '⬇️'}</div><div class="conn-text"><strong>${c.target}</strong><span>${c.desc}</span></div></div>`;
+    });
+  } else { connHtml = '<p style="color:var(--muted);font-size:13px">No connections documented.</p>'; }
+  document.getElementById('pane-connections').innerHTML = connHtml;
+
+  let decHtml = '';
+  if (d.decisions && d.decisions.length) {
+    d.decisions.forEach(dec => {
+      decHtml += `<div class="decision-card"><strong>${dec.title}</strong><p style="margin-top:5px;color:#94a3b8">${dec.why}</p></div>`;
+    });
+  } else { decHtml = '<p style="color:var(--muted);font-size:13px">No design decisions documented.</p>'; }
+  document.getElementById('pane-decisions').innerHTML = decHtml;
+
+  dtab('overview');
+}
+
+function dtab(name) {
+  document.querySelectorAll('.dtab').forEach((t,i) => {
+    const names = ['overview','stack','connections','decisions'];
+    t.classList.toggle('active', names[i] === name);
+  });
+  document.querySelectorAll('.dtab-pane').forEach(p => p.classList.remove('active'));
+  document.getElementById('pane-' + name).classList.add('active');
+}
+
+// ─── VIEW SWITCHING ───────────────────────────────────────────────────────────
+function showView(v) {
+  ['arch','flow','token','s21'].forEach(id => {
+    document.getElementById('view-' + id).style.display = id === v ? 'flex' : 'none';
+  });
+  document.querySelectorAll('.htab').forEach((t,i) => {
+    t.classList.toggle('active', ['arch','flow','token','s21'][i] === v);
+  });
+  if (v === 'flow') buildFlow();
+  if (v === 'token') buildToken();
+  if (v === 's21') buildS21();
+}
+
+// ─── TRANSACTION LIFECYCLE ────────────────────────────────────────────────────
+function buildFlow() {
+  const steps = [
+    { dot: '1', color: '#3b82f6', bg: 'rgba(59,130,246,0.08)', conn: '#1e3a5f',
+      title: 'Bank initiates settlement request',
+      desc: 'Bank core banking system calls the Bank Integration API via ISO 20022 message over mTLS. The request includes: sender address, receiver address, amount, settlement reference, priority flag (CBE/interbank/standard).',
+      tag: 'Layer 1 — Bank Integration API', tagColor: '#3b82f6' },
+    { dot: '2', color: '#10b981', bg: 'rgba(16,185,129,0.08)', conn: '#14532d',
+      title: 'API Gateway validation',
+      desc: 'Kong Gateway validates mTLS certificate, injects Request-ID, checks rate limits via Redis sliding window. JWT pre-check on the bank operator token. If any check fails, 401/429 returned immediately — request never reaches the blockchain.',
+      tag: 'Layer 2 — API Gateway', tagColor: '#10b981' },
+    { dot: '3', color: '#10b981', bg: 'rgba(16,185,129,0.08)', conn: '#14532d',
+      title: 'Auth & priority routing',
+      desc: 'Auth Service validates JWT (RS256 via HSM-backed public key). Transaction Router classifies priority: P1 (CBE interbank) bypasses all queuing; P2-P4 enter Redis priority queue. Circuit breaker checks Besu node health before forwarding.',
+      tag: 'Layer 2 — Transaction Router', tagColor: '#10b981' },
+    { dot: '4', color: '#f59e0b', bg: 'rgba(245,158,11,0.08)', conn: '#451a03',
+      title: 'Transaction enters mempool',
+      desc: 'Signed transaction submitted to Besu Transaction Pool (mempool). Transaction is gossiped to all validator nodes via libp2p. Mempool orders by priority flag → gas price → arrival time. CBE transactions always at head of queue.',
+      tag: 'Layer 3 — Transaction Pool', tagColor: '#f59e0b' },
+    { dot: '5', color: '#f59e0b', bg: 'rgba(245,158,11,0.08)', conn: '#451a03',
+      title: 'IBFT consensus: Pre-prepare → Prepare → Commit',
+      desc: 'Current proposer (round-robin) assembles block from mempool top. Broadcasts Pre-prepare to all validators. Validators check block validity and broadcast Prepare. After 2f+1 Prepare messages, Commit phase begins. After 2f+1 Commit signatures collected, block is finalized. Total time: ~2 seconds.',
+      tag: 'Layer 3 — Istanbul BFT (IBFT 2.0)', tagColor: '#f59e0b' },
+    { dot: '6', color: '#8b5cf6', bg: 'rgba(139,92,246,0.08)', conn: '#2e1065',
+      title: 'EVM execution',
+      desc: 'Committed block handed to EVM State Machine. EVM executes each transaction in order. For EGC transfers: ERC-20 transfer() called → balance mappings updated in world state → Transfer event logged. New state root computed via Keccak-256 Merkle-Patricia Trie update.',
+      tag: 'Layer 3 — EVM State Machine', tagColor: '#8b5cf6' },
+    { dot: '7', color: '#8b5cf6', bg: 'rgba(139,92,246,0.08)', conn: '#2e1065',
+      title: 'Token Engine validation (if mint/burn)',
+      desc: 'If transaction is a mint/burn (not a standard transfer): Issuance Controller intercepts → multisig approval checked → VOC Calculator called synchronously (collateral ratio verified) → Section 21 Reserve Module gates → only then EGC token contract executes. Non-compliant mint is reverted.',
+      tag: 'Layer 4 — Token Engine', tagColor: '#8b5cf6' },
+    { dot: '8', color: '#06b6d4', bg: 'rgba(6,182,212,0.08)', conn: '#0c4a6e',
+      title: 'State written + events emitted',
+      desc: 'New state root committed to Merkle-Patricia Trie (RocksDB). BlockCommitted + TxSettled + TokenTransferred events emitted to Kafka topics. Events will be retained for 7 years (Section 21). TimescaleDB projection updated for analytics queries.',
+      tag: 'Layer 5 — Data & Storage', tagColor: '#06b6d4' },
+    { dot: '9', color: '#ef4444', bg: 'rgba(239,68,68,0.08)', conn: '#450a0a',
+      title: 'Settlement confirmation returned',
+      desc: 'Kafka consumer in API layer receives TxSettled event. WebSocket notification pushed to Web Portal and bank polling endpoint. Response returns: block number, transaction hash, settlement timestamp, final EGC balances. Total latency from bank request to confirmation: typically 3-5 seconds.',
+      tag: 'Layer 1 — Web Portal / Bank API', tagColor: '#ef4444' },
+    { dot: '✓', color: '#10b981', bg: 'rgba(16,185,129,0.08)', conn: null,
+      title: 'Compliance audit trail complete',
+      desc: 'Observability Stack records span from ingestion to settlement (Jaeger trace). Kafka event log provides immutable audit record. CBE can query: who initiated, what amount, which block, what timestamp, what VOC was at mint time. Audit trail accessible for 7 years per Section 21.',
+      tag: 'Layer 6 — Observability + Section 21', tagColor: '#10b981' },
+  ];
+
+  let html = '';
+  steps.forEach((s, i) => {
+    html += `
+      <div class="flow-step">
+        <div class="flow-line">
+          <div class="flow-dot" style="background:${s.bg};color:${s.color};border:2px solid ${s.color}">${s.dot}</div>
+          ${s.conn ? `<div class="flow-connector" style="background:linear-gradient(${s.color}44,${steps[i+1]?.color+'44' || s.color+'22'})"></div>` : ''}
+        </div>
+        <div class="flow-body" style="background:${s.bg};border:1px solid ${s.color}33;margin-top:4px">
+          <div class="flow-step-title">${s.title}</div>
+          <div class="flow-step-desc">${s.desc}</div>
+          <span class="flow-step-tag" style="background:${s.color}22;color:${s.color}">${s.tag}</span>
+        </div>
+      </div>`;
+  });
+  document.getElementById('flow-steps').innerHTML = html;
+}
+
+// ─── TOKENOMICS ───────────────────────────────────────────────────────────────
+function buildToken() {
+  const html = `
+    <div class="token-section">
+      <div class="section-title">EGC Token Overview</div>
+      <div class="token-row"><span class="token-label">Token Name</span><span class="token-value">Egypt Gold Coin (EGC)</span></div>
+      <div class="token-row"><span class="token-label">Standard</span><span class="token-value">ERC-20 (permissioned)</span></div>
+      <div class="token-row"><span class="token-label">Minting Authority</span><span class="token-value">CBE only (multisig)</span></div>
+      <div class="token-row"><span class="token-label">Transfer Restriction</span><span class="token-value">CBE-approved addresses only</span></div>
+      <div class="token-row"><span class="token-label">Collateral Backing</span><span class="token-value">100% minimum (Section 21)</span></div>
+      <div class="token-row"><span class="token-label">Decimals</span><span class="token-value">18 (EGP-equivalent peg)</span></div>
+    </div>
+
+    <div class="token-section">
+      <div class="section-title">Supply Mechanics</div>
+      <div style="font-size:13px;color:#94a3b8;margin-bottom:12px;line-height:1.6">EGC supply is <strong>elastic</strong> — the CBE mints tokens to match the value of collateral deposited, and burns tokens when collateral is withdrawn. There is no fixed maximum supply. The circulating supply is always ≤ the collateral value in the Section 21 Reserve.</div>
+      <div class="pill-row">
+        <span class="pill pill-purple">Elastic supply</span><span class="pill pill-purple">No fixed cap</span>
+        <span class="pill pill-red">Collateral-gated mint</span><span class="pill pill-green">Burn-on-withdrawal</span>
+      </div>
+    </div>
+
+    <div class="token-section">
+      <div class="section-title">Collateral Asset Composition (Target)</div>
+      <div style="margin-bottom:8px">
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span style="color:#94a3b8">Egyptian T-Bills</span><span>40%</span></div>
+        <div class="bar-wrap"><div class="bar-fill" style="width:40%;background:#3b82f6"></div></div>
+      </div>
+      <div style="margin-bottom:8px">
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span style="color:#94a3b8">CBE Bonds</span><span>30%</span></div>
+        <div class="bar-wrap"><div class="bar-fill" style="width:30%;background:#10b981"></div></div>
+      </div>
+      <div style="margin-bottom:8px">
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span style="color:#94a3b8">Foreign FX Reserves</span><span>20%</span></div>
+        <div class="bar-wrap"><div class="bar-fill" style="width:20%;background:#f59e0b"></div></div>
+      </div>
+      <div style="margin-bottom:8px">
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span style="color:#94a3b8">Gold Reserves</span><span>10%</span></div>
+        <div class="bar-wrap"><div class="bar-fill" style="width:10%;background:#8b5cf6"></div></div>
+      </div>
+    </div>
+
+    <div class="token-section">
+      <div class="section-title">VOC Calculation</div>
+      <div style="background:var(--surface2);border-radius:8px;padding:16px;font-family:monospace;font-size:12px;color:#10b981;line-height:2">
+        VOC = Σ(asset_i × market_price_i × haircut_i)<br>
+        <span style="color:#64748b">// haircut = CBE-assigned risk discount per asset class</span><br><br>
+        mint_allowed = (EGC_supply + mint_amount) ≤ (VOC × collateral_ratio)<br>
+        <span style="color:#64748b">// collateral_ratio ≥ 1.00 (100%) per Section 21</span>
+      </div>
+      <div style="font-size:12px;color:#94a3b8;margin-top:10px;line-height:1.6">
+        VOC is recalculated every <strong>30 seconds</strong> from live CBE price feeds. On every mint request, a synchronous force-recalculation is triggered. If VOC drops below the minimum ratio, all pending mints are automatically blocked and a <code>ComplianceViolation</code> event is emitted to Kafka.
+      </div>
+    </div>
+
+    <div class="token-section">
+      <div class="section-title">Mint / Burn Flow</div>
+      <div class="metric-grid">
+        <div class="metric-card" style="grid-column:1/-1;text-align:left;padding:14px">
+          <div style="font-size:11px;color:#f59e0b;font-weight:700;margin-bottom:8px">MINT PATH</div>
+          <div style="font-size:12px;color:#94a3b8;line-height:2">
+            CBE Gateway → Issuance Controller<br>
+            → Multisig approval (2-of-N CBE keys)<br>
+            → VOC Calculator (synchronous check)<br>
+            → Section 21 Reserve Gate<br>
+            → EGC.mint() on EVM<br>
+            → Kafka: TokenMinted event
+          </div>
+        </div>
+        <div class="metric-card" style="grid-column:1/-1;text-align:left;padding:14px">
+          <div style="font-size:11px;color:#ef4444;font-weight:700;margin-bottom:8px">BURN PATH</div>
+          <div style="font-size:12px;color:#94a3b8;line-height:2">
+            CBE Gateway → Issuance Controller<br>
+            → Multisig approval (2-of-N CBE keys)<br>
+            → Collateral withdrawal verified<br>
+            → EGC.burn() on EVM<br>
+            → Kafka: TokenBurned event<br>
+            → TimescaleDB: supply history updated
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  document.getElementById('token-content').innerHTML = html;
+}
+
+// ─── SECTION 21 ───────────────────────────────────────────────────────────────
+function buildS21() {
+  const html = `
+    <div style="background:rgba(239,68,68,0.06);border:1px solid rgba(239,68,68,0.25);border-radius:10px;padding:16px;margin-bottom:20px">
+      <div style="color:#ef4444;font-weight:700;font-size:13px;margin-bottom:8px">What is Section 21?</div>
+      <div style="font-size:13px;color:#94a3b8;line-height:1.7">Section 21 of the Central Bank of Egypt (CBE) Regulations defines the minimum operational, capital, and resilience requirements for CBE-regulated digital settlement infrastructure. It is the primary compliance driver for Egypt Chain's architecture — not a single module, but a cross-cutting doctrine that touches <strong>3 of 6 layers</strong>.</div>
+    </div>
+
+    <div class="section-title">Layer 4 — Token Engine: Reserve Compliance</div>
+    <div class="decision-card">
+      <strong>Minimum 100% Collateral Ratio</strong>
+      <p style="margin-top:5px;color:#94a3b8">At no point can outstanding EGC supply exceed the Section 21-calculated VOC. The Section 21 Reserve Module hard-gates every mint. Violation triggers immediate <code>ComplianceViolation</code> Kafka event + CBE alert.</p>
+      <div class="why">Enforced by: Section 21 Reserve Module → VOC Calculator → Issuance Controller</div>
+    </div>
+    <div class="decision-card">
+      <strong>Multisig for All Supply Changes</strong>
+      <p style="margin-top:5px;color:#94a3b8">No single key can mint or burn EGC. Requires 2-of-N CBE-authorized HSM-backed keys. Key ceremony documented with video evidence and CBE officer witness.</p>
+      <div class="why">Enforced by: Issuance Controller → HSM Key Management</div>
+    </div>
+    <div class="decision-card">
+      <strong>CBE Emergency Pause Capability</strong>
+      <p style="margin-top:5px;color:#94a3b8">CBE must be able to halt all EGC transfers within 5 seconds of decision. Implemented as a pausable ERC-20 modifier, triggerable only via the CBE Regulatory Gateway with CBE-cert mTLS auth.</p>
+      <div class="why">Enforced by: CBE Regulatory Gateway → EGC Token Manager (paused modifier)</div>
+    </div>
+
+    <div class="section-title" style="margin-top:20px">Layer 5 — Data: 7-Year Event Retention</div>
+    <div class="decision-card">
+      <strong>Immutable 7-Year Kafka Retention</strong>
+      <p style="margin-top:5px;color:#94a3b8">All settlement events must be retained for 7 years for CBE audit access. Kafka log compaction is disabled for compliance topics. Topics: <code>block.committed</code>, <code>tx.settled</code>, <code>token.minted</code>, <code>token.burned</code>, <code>compliance.violation</code>.</p>
+      <div class="why">Enforced by: Kafka topic config (retention.ms = 7yr, cleanup.policy = delete not compact)</div>
+    </div>
+    <div class="decision-card">
+      <strong>Audit Export for CBE</strong>
+      <p style="margin-top:5px;color:#94a3b8">CBE Regulatory Gateway can pull structured compliance exports (XBRL, PDF) covering any time window. Backed by Kafka event log + TimescaleDB projections.</p>
+      <div class="why">Enforced by: CBE Regulatory Gateway → PostgreSQL/TimescaleDB → MinIO (archived reports)</div>
+    </div>
+
+    <div class="section-title" style="margin-top:20px">Layer 6 — Infrastructure: Resilience Doctrine</div>
+    <div class="decision-card">
+      <strong>Disaster Recovery: RPO ≤ 10 Seconds</strong>
+      <p style="margin-top:5px;color:#94a3b8">Section 21 mandates that interbank settlement infrastructure must not lose more than 10 seconds of data in any failure scenario. Requires: PostgreSQL streaming replication (sub-second lag), Kafka MirrorMaker 2, active-passive Kubernetes cluster, and hot-standby Besu nodes at secondary site.</p>
+      <div class="why">Enforced by: DR Failover Cluster (Patroni + MirrorMaker 2 + Besu sync)</div>
+    </div>
+    <div class="decision-card">
+      <strong>HSM Key Ceremony Requirements</strong>
+      <p style="margin-top:5px;color:#94a3b8">Every key generation and rotation must be witnessed by ≥2 CBE-approved officers, recorded on video, and documented in a ceremony report filed within 48 hours. Applicable to: validator signing keys, EGC mint/burn multisig keys, TLS certificate keys.</p>
+      <div class="why">Enforced by: HSM Key Management (Thales Luna + HashiCorp Vault) + process protocol</div>
+    </div>
+    <div class="decision-card">
+      <strong>Regulatory Incident Reporting ≤ 2 Hours</strong>
+      <p style="margin-top:5px;color:#94a3b8">Any breach of Section 21 constraints (reserve ratio violation, RPO breach, key compromise) must be reported to CBE within 2 hours. Observability Stack auto-generates incident reports; AlertManager notifies compliance officer and triggers CBE Gateway notification.</p>
+      <div class="why">Enforced by: Observability Stack → AlertManager → CBE Regulatory Gateway</div>
+    </div>
+
+    <div style="margin-top:24px;background:rgba(16,185,129,0.06);border:1px solid rgba(16,185,129,0.25);border-radius:10px;padding:16px">
+      <div style="color:#10b981;font-weight:700;font-size:13px;margin-bottom:8px">Section 21 Compliance Checklist</div>
+      <div style="font-size:12px;line-height:2.2;color:#94a3b8">
+        ✅ 100% collateral ratio enforced on every mint<br>
+        ✅ Multisig required for all supply changes<br>
+        ✅ CBE emergency pause in &lt;5 seconds<br>
+        ✅ 7-year immutable event retention (Kafka)<br>
+        ✅ CBE audit export on demand (XBRL/PDF)<br>
+        ✅ DR RPO ≤ 10 seconds (hot standby)<br>
+        ✅ HSM key ceremony with CBE officer witness<br>
+        ✅ Incident report to CBE within 2 hours<br>
+        ✅ No PII on-chain (dual-database pattern)<br>
+        ✅ All validator keys in FIPS 140-2 HSM
+      </div>
+    </div>
+  `;
+  document.getElementById('s21-content').innerHTML = html;
+}
+</script>
+</body>
+</html>
