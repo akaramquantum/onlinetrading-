@@ -13,7 +13,7 @@ prometheus-fastapi-instrumentator==7.0.0
 prometheus-client==0.21.1
 opentelemetry-api==1.29.0
 opentelemetry-sdk==1.29.0
-structlog==24.4.0
+structlog==25.5.0
 tenacity==9.0.0
 pandas==2.2.3
 numpy==2.2.1
